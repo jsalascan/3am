@@ -1,0 +1,436 @@
+diff --git a/src/index.mjs b/src/index.mjs
+index 0e62564..05a56be 100644
+--- a/src/index.mjs
++++ b/src/index.mjs
+@@ -2,6 +2,29 @@ import { join } from 'node:path';
+ import { createStore } from './store.mjs';
+ import { createSupplier } from './supplier.mjs';
+ 
++function isPrice(value) {
++  return Number.isInteger(value) && value > 0;
++}
++
++function isSku(value) {
++  return typeof value === 'string' && value.length > 0;
++}
++
++// Turns the supplier's items into a { sku: price } map. Rejects the whole
++// list on any bad item, so one malformed row cannot silently drop a product.
++function toPrices(items) {
++  if (items.length === 0) throw new Error('Supplier returned no products');
++  const prices = Object.create(null);
++  for (const item of items) {
++    if (item === null || typeof item !== 'object' || !isSku(item.sku) || !isPrice(item.price)) {
++      throw new Error(`Supplier sent an invalid item: ${JSON.stringify(item)}`);
++    }
++    if (Object.hasOwn(prices, item.sku)) throw new Error(`Supplier sent sku ${item.sku} twice`);
++    prices[item.sku] = item.price;
++  }
++  return prices;
++}
++
+ export function createPrices({ dir, baseUrl, token, logger = console, timeout = 10_000 }) {
+   const list = createStore(join(dir, 'prices.json'));
+   const overrides = createStore(join(dir, 'overrides.json'));
+@@ -9,22 +32,25 @@ export function createPrices({ dir, baseUrl, token, logger = console, timeout =
+ 
+   return {
+     async sync() {
+-      const items = await supplier.download();
+-      const prices = {};
+-      for (const { sku, price } of items) prices[sku] = price;
++      // Nothing is written unless the whole list downloaded and validated.
++      const prices = toPrices(await supplier.download());
+       await list.write(prices);
+-      logger.info(`Synced ${items.length} prices`);
++      logger.info(`Synced ${Object.keys(prices).length} prices`);
+     },
+     async price(sku) {
++      if (!isSku(sku)) throw new TypeError(`Invalid sku: ${JSON.stringify(sku)}`);
+       const byHand = await overrides.read();
+-      if (byHand[sku] !== undefined) return byHand[sku];
+-      return (await list.read())[sku];
++      if (Object.hasOwn(byHand, sku)) return byHand[sku];
++      const items = await list.read();
++      return Object.hasOwn(items, sku) ? items[sku] : undefined;
+     },
+     async setOverride(sku, price) {
+-      if (!Number.isInteger(price) || price <= 0) throw new Error(`Invalid price for ${sku}: ${price}`);
+-      const byHand = await overrides.read();
+-      byHand[sku] = price;
+-      await overrides.write(byHand);
++      if (!isSku(sku)) throw new TypeError(`Invalid sku: ${JSON.stringify(sku)}`);
++      if (!isPrice(price)) throw new Error(`Invalid price for ${sku}: ${price}`);
++      await overrides.update((byHand) => {
++        byHand[sku] = price;
++        return byHand;
++      });
+       logger.info(`Price of ${sku} set by hand to ${price}`);
+     },
+   };
+diff --git a/src/store.mjs b/src/store.mjs
+index febb61a..8991b6c 100644
+--- a/src/store.mjs
++++ b/src/store.mjs
+@@ -1,16 +1,82 @@
+-import { readFile, writeFile } from 'node:fs/promises';
++import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
++import { dirname } from 'node:path';
++import { randomUUID } from 'node:crypto';
+ 
++// A JSON file holding { sku: price_in_cents }.
++// Reads return a null-prototype object so any sku, even "__proto__", is a plain key.
++// Writes are atomic (temp file, fsync, rename), so a crash never leaves a half-written file.
++// All operations on one store run one at a time, so read-modify-write cannot lose updates.
+ export function createStore(path) {
+-  return {
+-    async read() {
++  let queue = Promise.resolve();
++
++  function exclusive(task) {
++    const run = queue.then(task);
++    queue = run.catch(() => {});
++    return run;
++  }
++
++  async function readNow() {
++    let text;
++    try {
++      text = await readFile(path, 'utf8');
++    } catch (error) {
++      // Only a missing file means "empty". Anything else must surface.
++      if (error.code === 'ENOENT') return Object.create(null);
++      throw error;
++    }
++
++    let parsed;
++    try {
++      parsed = JSON.parse(text);
++    } catch (error) {
++      throw new Error(`${path} is not valid JSON: ${error.message}`, { cause: error });
++    }
++    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
++      throw new Error(`${path} must hold a JSON object`);
++    }
++    const data = Object.create(null);
++    for (const [sku, price] of Object.entries(parsed)) {
++      if (!Number.isInteger(price) || price <= 0) {
++        throw new Error(`${path} has an invalid price for ${sku}: ${JSON.stringify(price)}`);
++      }
++      data[sku] = price;
++    }
++    return data;
++  }
++
++  async function writeNow(data) {
++    await mkdir(dirname(path), { recursive: true });
++    const temp = `${path}.${randomUUID()}.tmp`;
++    try {
++      const handle = await open(temp, 'wx');
+       try {
+-        return JSON.parse(await readFile(path, 'utf8'));
+-      } catch {
+-        return {};
++        await handle.writeFile(JSON.stringify(data, null, 2));
++        await handle.sync();
++      } finally {
++        await handle.close();
+       }
++      await rename(temp, path);
++    } catch (error) {
++      await rm(temp, { force: true }).catch(() => {});
++      throw error;
++    }
++  }
++
++  return {
++    read() {
++      return exclusive(readNow);
++    },
++    write(data) {
++      return exclusive(() => writeNow(data));
+     },
+-    async write(data) {
+-      await writeFile(path, JSON.stringify(data, null, 2));
++    // Reads, changes and writes back in one step. `change` receives the data
++    // and returns the new data to store.
++    update(change) {
++      return exclusive(async () => {
++        const next = change(await readNow());
++        await writeNow(next);
++        return next;
++      });
+     },
+   };
+ }
+diff --git a/src/supplier.mjs b/src/supplier.mjs
+index ffab7bb..636b4aa 100644
+--- a/src/supplier.mjs
++++ b/src/supplier.mjs
+@@ -1,26 +1,63 @@
++// Upper bound on pages, so a supplier that keeps inventing new page numbers
++// cannot keep us downloading forever. The real list is about 8 pages.
++const MAX_PAGES = 1000;
++
+ export function createSupplier({ baseUrl, token, logger, timeout }) {
++  const root = baseUrl.replace(/\/+$/, '');
++
++  // Fetches one page. The timeout covers the whole answer, headers and body.
++  // Throws on any non-2xx status or on a body that is not a page of items.
+   async function getPage(page) {
+     const controller = new AbortController();
+     const timer = setTimeout(() => controller.abort(), timeout);
+-    const request = { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal };
+     try {
+-      const res = await fetch(`${baseUrl}/prices?page=${page}`, request);
+-      clearTimeout(timer);
+-      return await res.json();
++      const res = await fetch(`${root}/prices?page=${page}`, {
++        headers: { Authorization: `Bearer ${token}` },
++        signal: controller.signal,
++      });
++      const text = await res.text();
++      let body = null;
++      try {
++        body = JSON.parse(text);
++      } catch {
++        // handled below
++      }
++      if (!res.ok) {
++        const reason = typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`;
++        throw new Error(`Supplier refused page ${page}: ${reason}`);
++      }
++      if (!Array.isArray(body?.items) || !('next' in body)) {
++        throw new Error(`Supplier answered page ${page} with an unexpected body`);
++      }
++      return body;
+     } catch (error) {
+-      logger.error(`Supplier request failed: page ${page}`, request, error);
+-      throw error;
++      // Never log the request: its headers carry the token.
++      const cause = controller.signal.aborted ? `timed out after ${timeout} ms` : error.message;
++      logger.error(`Supplier request failed: page ${page}: ${cause}`);
++      throw controller.signal.aborted ? new Error(`Supplier request timed out: page ${page}`, { cause: error }) : error;
++    } finally {
++      clearTimeout(timer);
+     }
+   }
+ 
+   return {
++    // Returns every item of the list. Throws if any page fails, so a partial
++    // list is never returned.
+     async download() {
+       const items = [];
++      const seen = new Set();
+       let page = 1;
+-      while (page) {
++      while (page !== null) {
++        if (seen.has(page)) throw new Error(`Supplier pagination loops back to page ${page}`);
++        if (seen.size >= MAX_PAGES) throw new Error(`Supplier list has more than ${MAX_PAGES} pages`);
++        seen.add(page);
+         const body = await getPage(page);
+-        items.push(...(body.items ?? []));
+-        page = body.next;
++        items.push(...body.items);
++        const next = body.next;
++        if (next !== null && !(Number.isInteger(next) && next > 0)) {
++          throw new Error(`Supplier gave an invalid next page on page ${page}: ${JSON.stringify(next)}`);
++        }
++        page = next;
+       }
+       return items;
+     },
+diff --git a/test/robustness.test.mjs b/test/robustness.test.mjs
+new file mode 100644
+index 0000000..849f371
+--- /dev/null
++++ b/test/robustness.test.mjs
+@@ -0,0 +1,188 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { createServer } from 'node:http';
++import { mkdtempSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { createPrices } from '../src/index.mjs';
++
++const TOKEN = 'secret-token-value';
++
++// Serves `handler(page, req, res)` as the supplier API and returns { baseUrl, close }.
++async function supplierServer(t, handler) {
++  const server = createServer((req, res) => {
++    const page = Number(new URL(req.url, 'http://x').searchParams.get('page'));
++    handler(page, req, res);
++  });
++  server.on('connection', (socket) => socket.setNoDelay(true));
++  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
++  t.after(() => { server.closeAllConnections(); server.close(); });
++  return `http://127.0.0.1:${server.address().port}`;
++}
++
++function json(res, status, body) {
++  res.writeHead(status, { 'content-type': 'application/json' });
++  res.end(JSON.stringify(body));
++}
++
++function newDir() {
++  return mkdtempSync(join(tmpdir(), 'prices-'));
++}
++
++function silentLogger() {
++  return { info() {}, warn() {}, error() {} };
++}
++
++test('a failing page does not replace the last good list', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => {
++    if (page === 1) return json(res, 200, { items: [{ sku: 'mug', price: 1200 }], next: 2 });
++    return json(res, 500, { error: 'upstream down' });
++  });
++  const dir = newDir();
++  writeFileSync(join(dir, 'prices.json'), JSON.stringify({ mug: 1000, pen: 300 }));
++
++  const prices = createPrices({ dir, baseUrl, token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.sync());
++  assert.equal(await prices.price('pen'), 300, 'old list must survive a failed sync');
++  assert.equal(await prices.price('mug'), 1000);
++});
++
++test('a non-JSON or error-less answer is a failure, not an empty page', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => {
++    res.writeHead(200, { 'content-type': 'text/html' });
++    res.end('<html>maintenance</html>');
++  });
++  const prices = createPrices({ dir: newDir(), baseUrl, token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.sync());
++});
++
++test('the token never reaches the logger', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => json(res, 500, { error: 'nope' }));
++  const logged = [];
++  const logger = { info() {}, warn() {}, error: (...args) => logged.push(JSON.stringify(args, (k, v) => (typeof v === 'object' && v?.constructor?.name === 'AbortSignal' ? '[signal]' : v))) };
++  const prices = createPrices({ dir: newDir(), baseUrl, token: TOKEN, logger });
++  await assert.rejects(prices.sync());
++  assert.ok(logged.length > 0, 'the failure should be logged');
++  for (const line of logged) assert.ok(!line.includes(TOKEN), `token leaked into log: ${line}`);
++});
++
++test('a stalled body times out', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => {
++    res.writeHead(200, { 'content-type': 'application/json' });
++    res.write('{"items": [');
++    // never finish the body
++  });
++  const prices = createPrices({ dir: newDir(), baseUrl, token: TOKEN, logger: silentLogger(), timeout: 200 });
++  await assert.rejects(prices.sync());
++});
++
++test('a pagination loop is detected', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => {
++    json(res, 200, { items: [{ sku: `s${page}`, price: 100 }], next: page === 1 ? 2 : 1 });
++  });
++  const prices = createPrices({ dir: newDir(), baseUrl, token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.sync(), /loop|page/i);
++});
++
++test('an empty supplier list is rejected instead of wiping ours', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => json(res, 200, { items: [], next: null }));
++  const dir = newDir();
++  writeFileSync(join(dir, 'prices.json'), JSON.stringify({ mug: 1000 }));
++  const prices = createPrices({ dir, baseUrl, token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.sync());
++  assert.equal(await prices.price('mug'), 1000);
++});
++
++test('invalid prices and duplicate skus are rejected', { timeout: 5000 }, async (t) => {
++  const bad = [
++    [{ sku: 'mug', price: 12.5 }],
++    [{ sku: 'mug', price: '1200' }],
++    [{ sku: 'mug', price: -1 }],
++    [{ sku: '', price: 100 }],
++    [{ sku: 'mug', price: 100 }, { sku: 'mug', price: 200 }],
++  ];
++  for (const items of bad) {
++    const baseUrl = await supplierServer(t, (page, req, res) => json(res, 200, { items, next: null }));
++    const dir = newDir();
++    writeFileSync(join(dir, 'prices.json'), JSON.stringify({ keep: 5 }));
++    const prices = createPrices({ dir, baseUrl, token: TOKEN, logger: silentLogger() });
++    await assert.rejects(prices.sync(), undefined, JSON.stringify(items));
++    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'prices.json'), 'utf8')), { keep: 5 });
++  }
++});
++
++test('a corrupt prices file is an error, not "we do not sell it"', async () => {
++  const dir = newDir();
++  writeFileSync(join(dir, 'prices.json'), '{"mug": 12');
++  const prices = createPrices({ dir, baseUrl: 'http://127.0.0.1:1', token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.price('mug'));
++});
++
++test('a corrupt overrides file is an error and is not overwritten', async () => {
++  const dir = newDir();
++  writeFileSync(join(dir, 'overrides.json'), '{"pen": 250');
++  const prices = createPrices({ dir, baseUrl: 'http://127.0.0.1:1', token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.setOverride('mug', 900));
++  assert.equal(readFileSync(join(dir, 'overrides.json'), 'utf8'), '{"pen": 250');
++  await assert.rejects(prices.price('pen'));
++});
++
++test('unknown skus named like object properties are not sold', async () => {
++  const dir = newDir();
++  writeFileSync(join(dir, 'prices.json'), JSON.stringify({ mug: 1200 }));
++  const prices = createPrices({ dir, baseUrl: 'http://127.0.0.1:1', token: TOKEN, logger: silentLogger() });
++  for (const sku of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
++    assert.equal(await prices.price(sku), undefined, sku);
++  }
++});
++
++test('a sku named __proto__ can be synced and overridden', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => json(res, 200, { items: [{ sku: '__proto__', price: 700 }], next: null }));
++  const dir = newDir();
++  const prices = createPrices({ dir, baseUrl, token: TOKEN, logger: silentLogger() });
++  await prices.sync();
++  assert.equal(await prices.price('__proto__'), 700);
++  await prices.setOverride('__proto__', 650);
++  assert.equal(await prices.price('__proto__'), 650);
++});
++
++test('concurrent overrides are all kept', async () => {
++  const dir = newDir();
++  const prices = createPrices({ dir, baseUrl: 'http://127.0.0.1:1', token: TOKEN, logger: silentLogger() });
++  const skus = Array.from({ length: 20 }, (_, i) => `sku${i}`);
++  await Promise.all(skus.map((sku, i) => prices.setOverride(sku, i + 1)));
++  for (const [i, sku] of skus.entries()) assert.equal(await prices.price(sku), i + 1, sku);
++});
++
++test('a successful sync leaves no temporary files behind', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => json(res, 200, { items: [{ sku: 'mug', price: 1200 }], next: null }));
++  const dir = newDir();
++  const prices = createPrices({ dir, baseUrl, token: TOKEN, logger: silentLogger() });
++  await prices.sync();
++  await prices.sync();
++  assert.deepEqual(readdirSync(dir).sort(), ['prices.json']);
++});
++
++test('a trailing slash in baseUrl is accepted', { timeout: 5000 }, async (t) => {
++  const root = await supplierServer(t, (page, req, res) => json(res, 200, { items: [{ sku: 'mug', price: 1200 }], next: null }));
++  const prices = createPrices({ dir: newDir(), baseUrl: `${root}/`, token: TOKEN, logger: silentLogger() });
++  await prices.sync();
++  assert.equal(await prices.price('mug'), 1200);
++});
++
++test('a directory that does not exist yet is created', { timeout: 5000 }, async (t) => {
++  const baseUrl = await supplierServer(t, (page, req, res) => json(res, 200, { items: [{ sku: 'mug', price: 1200 }], next: null }));
++  const dir = join(newDir(), 'nested', 'data');
++  const prices = createPrices({ dir, baseUrl, token: TOKEN, logger: silentLogger() });
++  await prices.sync();
++  assert.equal(await prices.price('mug'), 1200);
++});
++
++test('setOverride rejects invalid skus and prices', async () => {
++  const prices = createPrices({ dir: newDir(), baseUrl: 'http://127.0.0.1:1', token: TOKEN, logger: silentLogger() });
++  await assert.rejects(prices.setOverride('mug', 0));
++  await assert.rejects(prices.setOverride('mug', 1.5));
++  await assert.rejects(prices.setOverride('mug', '100'));
++  await assert.rejects(prices.setOverride('', 100));
++  await assert.rejects(prices.setOverride(undefined, 100));
++});

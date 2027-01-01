@@ -1,0 +1,593 @@
+diff --git a/src/checkout.mjs b/src/checkout.mjs
+index f957cee..8260965 100644
+--- a/src/checkout.mjs
++++ b/src/checkout.mjs
+@@ -1,22 +1,63 @@
++import { gatewayCall, withDeadline, describe } from './net.mjs';
++
+ export function createCheckout({ db, gateway, mailer, logger, now }) {
+   return async function checkout({ cartId, sku, qty, email }) {
++    if (typeof cartId !== 'string' || !cartId) throw new Error('Checkout needs a cartId');
++    if (typeof sku !== 'string' || !sku) throw new Error('Checkout needs a sku');
+     if (!Number.isInteger(qty) || qty < 1) throw new Error(`Invalid quantity: ${qty}`);
++    if (typeof email !== 'string' || !email.includes('@')) throw new Error('Checkout needs an email');
++
++    // One transaction: a repeated cart finds its order, and the stock is reserved
++    // before any money moves. Sweep returns the reservation if the order never gets paid.
++    const placed = db.transaction(() => {
++      const previous = db.getOrderByCart(cartId);
++      if (previous?.status === 'paid') return { orderId: previous.id, alreadyPaid: true };
++      if (previous) throw new Error(`Cart ${cartId} is already ${previous.status} as order ${previous.id}`);
+ 
+-    const product = db.getProduct(sku);
+-    if (product.stock < qty) throw new Error(`Not enough stock of ${sku}`);
++      const product = db.getProduct(sku);
++      if (product.stock < qty) throw new Error(`Not enough stock of ${sku}`);
++      db.reserveStock(sku, qty);
++      const amount = product.price * qty;
++      const orderId = db.createOrder({ cartId, sku, qty, amount, email, createdAt: now() });
++      return { orderId, amount, alreadyPaid: false };
++    });
++    const { orderId, amount } = placed;
++    if (placed.alreadyPaid) return { orderId, status: 'paid' };
+ 
+-    const amount = product.price * qty;
+-    const orderId = db.createOrder({ cartId, sku, qty, amount, email, createdAt: now() });
++    let chargeId;
++    try {
++      // The order id is the idempotency key, so a retry after a lost reply cannot charge twice.
++      const answer = await gatewayCall(() => gateway.charge({ orderId, amount, idempotencyKey: `order-${orderId}` }));
++      if (typeof answer?.chargeId !== 'string' || !answer.chargeId) throw new Error('Gateway answered without a chargeId');
++      chargeId = answer.chargeId;
++    } catch (error) {
++      if (error?.code === 'card_declined') {
++        db.transaction(() => {
++          if (db.moveOrder(orderId, 'pending', 'failed')) db.releaseStock(sku, qty);
++        });
++        logger.warn(`Checkout of order ${orderId} was declined`);
++        throw error;
++      }
++      // Unknown outcome: the charge may have gone through. The order stays pending with its
++      // stock reserved, and sweep asks the provider before it does anything.
++      logger.error(`Checkout of order ${orderId} has an unknown payment status: ${describe(error)}`);
++      throw new Error(`Payment for order ${orderId} has an unknown status; sweep will settle it`, { cause: error });
++    }
++
++    const paid = db.transaction(() => db.moveOrder(orderId, 'pending', 'paid', chargeId));
++    if (!paid) {
++      const current = db.getOrder(orderId).status;
++      if (current !== 'paid') {
++        logger.error(`Order ${orderId} was charged as ${chargeId} but is now ${current}: refund it by hand`);
++        throw new Error(`Order ${orderId} was charged but is ${current}`);
++      }
++    }
+ 
++    // The sale stands even if the mail fails. The failure is logged so someone can follow up.
+     try {
+-      const { chargeId } = await gateway.charge({ orderId, amount });
+-      db.setStock(sku, product.stock - qty);
+-      db.updateOrder(orderId, { status: 'paid', chargeId });
+-      await mailer.send({ to: email, subject: `Order ${orderId} confirmed` });
++      await withDeadline(() => mailer.send({ to: email, subject: `Order ${orderId} confirmed` }));
+     } catch (error) {
+-      logger.error(`Checkout of order ${orderId} failed`, error);
+-      db.updateOrder(orderId, { status: 'failed' });
+-      throw error;
++      logger.error(`Order ${orderId} is paid but the confirmation mail failed: ${describe(error)}`);
+     }
+ 
+     logger.info(`Order ${orderId} paid`);
+diff --git a/src/db.mjs b/src/db.mjs
+index e4968a3..1770f67 100644
+--- a/src/db.mjs
++++ b/src/db.mjs
+@@ -14,6 +14,21 @@ export function openDb(file) {
+ 
+   return {
+     sql,
++
++    // BEGIN IMMEDIATE takes the write lock up front. Two servers on one file then
++    // cannot both read the same stock or status and act on it.
++    transaction(fn) {
++      sql.exec('BEGIN IMMEDIATE');
++      try {
++        const result = fn();
++        sql.exec('COMMIT');
++        return result;
++      } catch (error) {
++        sql.exec('ROLLBACK');
++        throw error;
++      }
++    },
++
+     addProduct({ sku, price, stock }) {
+       sql.prepare('INSERT INTO products (sku, price, stock) VALUES (?, ?, ?)').run(sku, price, stock);
+     },
+@@ -22,8 +37,11 @@ export function openDb(file) {
+       if (!product) throw new Error(`Unknown product ${sku}`);
+       return product;
+     },
+-    setStock(sku, stock) {
+-      sql.prepare('UPDATE products SET stock = ? WHERE sku = ?').run(stock, sku);
++    reserveStock(sku, qty) {
++      sql.prepare('UPDATE products SET stock = stock - ? WHERE sku = ?').run(qty, sku);
++    },
++    releaseStock(sku, qty) {
++      sql.prepare('UPDATE products SET stock = stock + ? WHERE sku = ?').run(qty, sku);
+     },
+     createOrder({ cartId, sku, qty, amount, email, createdAt }) {
+       const { lastInsertRowid } = sql
+@@ -34,8 +52,16 @@ export function openDb(file) {
+     getOrder(id) {
+       return sql.prepare('SELECT * FROM orders WHERE id = ?').get(id);
+     },
+-    updateOrder(id, { status, chargeId = null }) {
+-      sql.prepare('UPDATE orders SET status = ?, chargeId = COALESCE(?, chargeId) WHERE id = ?').run(status, chargeId, id);
++    getOrderByCart(cartId) {
++      return sql.prepare('SELECT * FROM orders WHERE cartId = ? ORDER BY id DESC LIMIT 1').get(cartId);
++    },
++    // Moves an order from `from` to `to` only if it is still in `from`.
++    // Returns true when this call made the change, so stock is moved at most once.
++    moveOrder(id, from, to, chargeId = null) {
++      const { changes } = sql
++        .prepare('UPDATE orders SET status = ?, chargeId = COALESCE(?, chargeId) WHERE id = ? AND status = ?')
++        .run(to, chargeId, id, from);
++      return changes === 1;
+     },
+     pendingBefore(time) {
+       return sql.prepare(`SELECT * FROM orders WHERE status = 'pending' AND createdAt < ? ORDER BY id`).all(time);
+diff --git a/src/net.mjs b/src/net.mjs
+new file mode 100644
+index 0000000..70acddd
+--- /dev/null
++++ b/src/net.mjs
+@@ -0,0 +1,38 @@
++// Every call that leaves the process gets a deadline. A call that never answers
++// is treated as network_error, which means "the outcome is unknown".
++const DEADLINE_MS = 10_000;
++
++export function withDeadline(fn, ms = DEADLINE_MS) {
++  let timer;
++  const deadline = new Promise((_, reject) => {
++    timer = setTimeout(() => {
++      const error = new Error(`No answer within ${ms} ms`);
++      error.code = 'network_error';
++      reject(error);
++    }, ms);
++  });
++  return Promise.race([fn(), deadline]).finally(() => clearTimeout(timer));
++}
++
++// Retries only network_error. Use it only for calls whose idempotencyKey makes a
++// repeat return the first result, so a lost reply cannot cause a second charge or refund.
++export async function retryNetwork(fn, { attempts = 3, baseMs = 200 } = {}) {
++  for (let attempt = 1; ; attempt++) {
++    try {
++      return await fn();
++    } catch (error) {
++      if (error?.code !== 'network_error' || attempt >= attempts) throw error;
++      await new Promise((resolve) => setTimeout(resolve, baseMs * 2 ** (attempt - 1)));
++    }
++  }
++}
++
++// For gateway calls with an idempotencyKey: deadline on each attempt, retry on network_error.
++export function gatewayCall(fn) {
++  return retryNetwork(() => withDeadline(fn));
++}
++
++// Short text for logs. Never log the whole error or request: it may hold card or mail details.
++export function describe(error) {
++  return error?.code ?? error?.message ?? 'unknown error';
++}
+diff --git a/src/refunds.mjs b/src/refunds.mjs
+index 4303c4e..eedff69 100644
+--- a/src/refunds.mjs
++++ b/src/refunds.mjs
+@@ -1,13 +1,21 @@
++import { gatewayCall } from './net.mjs';
++
+ export function createRefunds({ db, gateway, logger }) {
+   return async function refund(orderId) {
+     const order = db.getOrder(orderId);
+     if (!order) throw new Error(`Unknown order ${orderId}`);
+     if (order.status !== 'paid') throw new Error(`Order ${orderId} is ${order.status}, it cannot be refunded`);
++    if (!order.chargeId) throw new Error(`Order ${orderId} has no chargeId, it cannot be refunded`);
+ 
+-    await gateway.refund({ chargeId: order.chargeId });
++    // The key makes a repeated or overlapping call return the first refund instead of refunding again.
++    await gatewayCall(() => gateway.refund({ chargeId: order.chargeId, idempotencyKey: `refund-${orderId}` }));
+ 
+-    db.updateOrder(orderId, { status: 'refunded' });
+-    db.setStock(order.sku, db.getProduct(order.sku).stock + order.qty);
+-    logger.info(`Order ${orderId} refunded`);
++    // Stock comes back only if this call made the change. A webhook may have done it already.
++    const changed = db.transaction(() => {
++      if (!db.moveOrder(orderId, 'paid', 'refunded')) return false;
++      db.releaseStock(order.sku, order.qty);
++      return true;
++    });
++    logger.info(changed ? `Order ${orderId} refunded` : `Order ${orderId} was already refunded`);
+   };
+ }
+diff --git a/src/sweep.mjs b/src/sweep.mjs
+index ba57fe4..5987c29 100644
+--- a/src/sweep.mjs
++++ b/src/sweep.mjs
+@@ -1,12 +1,46 @@
++import { gatewayCall, withDeadline, describe } from './net.mjs';
++
+ const MAX_AGE = 30 * 60_000;
+ 
+-export function createSweep({ db, mailer, logger, now }) {
++export function createSweep({ db, gateway, mailer, logger, now }) {
+   return async function sweep() {
+     const orders = db.pendingBefore(now() - MAX_AGE);
++    let cancelled = 0;
++    let paid = 0;
++    let failed = 0;
++
+     for (const order of orders) {
+-      await mailer.send({ to: order.email, subject: `Order ${order.id} was cancelled` });
+-      db.updateOrder(order.id, { status: 'cancelled' });
++      try {
++        // A checkout may have charged the card and lost the reply. Ask the provider before cancelling.
++        const charge = await gatewayCall(() => gateway.findCharge({ orderId: order.id }));
++        if (charge) {
++          db.transaction(() => db.moveOrder(order.id, 'pending', 'paid', charge.chargeId));
++          paid++;
++          logger.info(`Sweep: order ${order.id} was charged, marked paid`);
++          continue;
++        }
++
++        const cancelNow = db.transaction(() => {
++          if (!db.moveOrder(order.id, 'pending', 'cancelled')) return false;
++          db.releaseStock(order.sku, order.qty);
++          return true;
++        });
++        if (!cancelNow) continue; // a webhook or a checkout changed it first
++        cancelled++;
++
++        try {
++          await withDeadline(() => mailer.send({ to: order.email, subject: `Order ${order.id} was cancelled` }));
++        } catch (error) {
++          failed++;
++          logger.error(`Sweep: order ${order.id} was cancelled but the mail failed: ${describe(error)}`);
++        }
++      } catch (error) {
++        failed++;
++        logger.error(`Sweep of order ${order.id} failed: ${describe(error)}`);
++      }
+     }
+-    logger.info(`Sweep: ${orders.length} orders cancelled`);
++
++    logger.info(`Sweep: ${cancelled} orders cancelled, ${paid} found charged, ${failed} failed`);
++    if (failed > 0) throw new Error(`Sweep: ${failed} of ${orders.length} orders failed, see the log`);
+   };
+ }
+diff --git a/src/webhooks.mjs b/src/webhooks.mjs
+index f15f76b..ac1974f 100644
+--- a/src/webhooks.mjs
++++ b/src/webhooks.mjs
+@@ -1,23 +1,36 @@
+-export function createWebhooks({ db, logger }) {
+-  const handlers = {
+-    'charge.succeeded'(order, event) {
+-      db.updateOrder(order.id, { status: 'paid', chargeId: event.chargeId });
+-    },
+-    'charge.refunded'(order) {
+-      db.updateOrder(order.id, { status: 'refunded' });
+-      db.setStock(order.sku, db.getProduct(order.sku).stock + order.qty);
+-    },
+-  };
++const HANDLED = ['charge.succeeded', 'charge.refunded'];
+ 
++export function createWebhooks({ db, logger }) {
++  // Events arrive at least once and in any order, so every change is a guarded transition.
++  // Anything that does not fit the current status is logged for a person, not applied.
+   return async function handleWebhook(event) {
+-    const handler = handlers[event.type];
+-    if (!handler) return;
++    if (!HANDLED.includes(event?.type)) return;
++    if (!event.orderId || typeof event.chargeId !== 'string' || !event.chargeId) {
++      throw new Error(`Malformed ${event.type} webhook ${event.id}`);
++    }
++
+     const order = db.getOrder(event.orderId);
+     if (!order) {
+       logger.warn(`Webhook ${event.id} is for unknown order ${event.orderId}`);
+       return;
+     }
+-    handler(order, event);
++
++    if (event.type === 'charge.succeeded') {
++      if (order.status === 'pending') {
++        db.transaction(() => db.moveOrder(order.id, 'pending', 'paid', event.chargeId));
++      } else if (order.status === 'failed' || order.status === 'cancelled') {
++        logger.error(`Webhook ${event.id}: charge ${event.chargeId} succeeded for order ${order.id}, which is ${order.status}: refund it by hand`);
++        return;
++      }
++    } else if (order.status === 'paid') {
++      db.transaction(() => {
++        if (db.moveOrder(order.id, 'paid', 'refunded')) db.releaseStock(order.sku, order.qty);
++      });
++    } else if (order.status !== 'refunded') {
++      logger.error(`Webhook ${event.id}: refund of charge ${event.chargeId} for order ${order.id}, which is ${order.status}: check by hand`);
++      return;
++    }
++
+     logger.info(`Webhook ${event.id}: ${event.type} for order ${order.id}`);
+   };
+ }
+diff --git a/test/3am.test.mjs b/test/3am.test.mjs
+new file mode 100644
+index 0000000..bd5f3a8
+--- /dev/null
++++ b/test/3am.test.mjs
+@@ -0,0 +1,266 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { createShop } from '../src/index.mjs';
++
++// Fakes follow docs/provider.md: a repeated idempotencyKey returns the first result,
++// and a network_error may hide a charge that really went through.
++
++const quiet = { info() {}, warn() {}, error() {} };
++const MIN = 60_000;
++const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
++const flush = () => new Promise((resolve) => setImmediate(resolve));
++const netError = () => Object.assign(new Error('connection reset'), { code: 'network_error' });
++
++function fakeProvider() {
++  const money = { charges: [], refunds: [] };
++  const keys = new Map();
++  const knobs = { pauseMs: 0, down: false, stayDown: false, loseReplyNext: 0, declineNext: 0, garbage: false, hang: false };
++
++  // Runs `run` once per key; later calls with the same key get the same promise.
++  function once(key, run) {
++    if (!key) return run();
++    if (!keys.has(key)) keys.set(key, run());
++    return keys.get(key);
++  }
++
++  const gateway = {
++    async charge({ orderId, amount, idempotencyKey }) {
++      if (knobs.down) throw netError();
++      const lostReply = knobs.loseReplyNext > 0 && !(idempotencyKey && keys.has(idempotencyKey));
++      if (lostReply) knobs.loseReplyNext--;
++      const result = await once(idempotencyKey, async () => {
++        if (knobs.hang) await new Promise(() => {});
++        if (knobs.pauseMs) await pause(knobs.pauseMs);
++        else await flush();
++        if (knobs.declineNext > 0) {
++          knobs.declineNext--;
++          throw Object.assign(new Error('card declined'), { code: 'card_declined' });
++        }
++        const chargeId = `ch_${orderId}_${money.charges.length + 1}`;
++        money.charges.push({ orderId, amount, chargeId, refunded: false });
++        return knobs.garbage ? {} : { chargeId };
++      });
++      if (lostReply) {
++        if (knobs.stayDown) knobs.down = true; // the link goes down right after the charge
++        throw netError();
++      }
++      return result;
++    },
++    async refund({ chargeId, idempotencyKey }) {
++      if (knobs.down) throw netError();
++      const lostReply = knobs.loseReplyNext > 0 && !(idempotencyKey && keys.has(idempotencyKey));
++      if (lostReply) knobs.loseReplyNext--;
++      const result = await once(idempotencyKey, async () => {
++        if (knobs.pauseMs) await pause(knobs.pauseMs);
++        else await flush();
++        const charge = money.charges.find((c) => c.chargeId === chargeId);
++        if (!charge) throw Object.assign(new Error('no such charge'), { code: 'not_found' });
++        money.refunds.push({ chargeId });
++        charge.refunded = true;
++        return { refundId: `re_${money.refunds.length}` };
++      });
++      if (lostReply) {
++        if (knobs.stayDown) knobs.down = true;
++        throw netError();
++      }
++      return result;
++    },
++    async findCharge({ orderId }) {
++      if (knobs.down) throw netError();
++      const charge = money.charges.find((c) => c.orderId === orderId);
++      return charge ? { chargeId: charge.chargeId, amount: charge.amount } : null;
++    },
++  };
++
++  return { money, knobs, gateway };
++}
++
++function fakeMailer() {
++  const mailer = {
++    sent: [],
++    down: false,
++    failNext: 0,
++    async send(message) {
++      if (mailer.failNext > 0) {
++        mailer.failNext--;
++        throw new Error('smtp: connection refused');
++      }
++      if (mailer.down) throw new Error('smtp: connection refused');
++      mailer.sent.push(message);
++    },
++  };
++  return mailer;
++}
++
++function setup() {
++  const file = join(mkdtempSync(join(tmpdir(), 'shop-3am-')), 'shop.db');
++  const provider = fakeProvider();
++  const mailer = fakeMailer();
++  const clock = { now: 1_000_000 };
++  const open = () => createShop({ file, gateway: provider.gateway, mailer, logger: quiet, now: () => clock.now });
++  const shop = open();
++  shop.addProduct({ sku: 'mug', price: 1200, stock: 3 });
++  return { shop, open, provider, mailer, clock };
++}
++
++const buy = (shop, cartId, qty = 1) => shop.checkout({ cartId, sku: 'mug', qty, email: 'ada@x.io' });
++const chargeOf = (provider, orderId) => provider.money.charges.find((c) => c.orderId === orderId).chargeId;
++
++// ---- checkout ----
++
++test('retrying a paid cart does not charge again', async () => {
++  const { shop, provider } = setup();
++  const first = await buy(shop, 'c1', 2);
++  const again = await buy(shop, 'c1', 2);
++  assert.equal(again.orderId, first.orderId);
++  assert.equal(provider.money.charges.length, 1);
++  assert.equal(shop.stock('mug'), 1);
++});
++
++test('overlapping clicks on one cart charge once', async () => {
++  const { shop, provider } = setup();
++  provider.knobs.pauseMs = 5;
++  const results = await Promise.allSettled([buy(shop, 'c1'), buy(shop, 'c1')]);
++  assert.ok(results.some((r) => r.status === 'fulfilled'));
++  assert.equal(provider.money.charges.length, 1);
++  assert.equal(shop.stock('mug'), 2);
++});
++
++test('a mail server outage after payment does not undo the sale', async () => {
++  const { shop, mailer } = setup();
++  mailer.down = true;
++  const result = await buy(shop, 'c1');
++  assert.equal(result.status, 'paid');
++  assert.equal(shop.getOrder(result.orderId).status, 'paid');
++  assert.equal(shop.stock('mug'), 2);
++});
++
++test('two overlapping checkouts cannot sell more than the stock', async () => {
++  const { shop, provider } = setup();
++  provider.knobs.pauseMs = 5;
++  const results = await Promise.allSettled([buy(shop, 'c1', 2), buy(shop, 'c2', 2)]);
++  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
++  assert.equal(provider.money.charges.length, 1);
++  assert.equal(shop.stock('mug'), 1);
++});
++
++test('a lost charge reply is retried with the same key and charged once', async () => {
++  const { shop, provider } = setup();
++  provider.knobs.loseReplyNext = 1;
++  const result = await buy(shop, 'c1');
++  assert.equal(result.status, 'paid');
++  assert.equal(provider.money.charges.length, 1);
++  assert.equal(shop.stock('mug'), 2);
++});
++
++test('a charge that went through while the link was down is settled by sweep, not cancelled', async () => {
++  const { shop, open, provider, clock } = setup();
++  provider.knobs.loseReplyNext = 1; // charge goes through, reply lost, link stays down
++  provider.knobs.stayDown = true;
++  await assert.rejects(buy(shop, 'c1'));
++  assert.equal(shop.getOrder(1).status, 'pending');
++  assert.equal(shop.stock('mug'), 2);
++
++  provider.knobs.down = false;
++  const restarted = open(); // a second instance on the same data
++  clock.now += 31 * MIN;
++  await restarted.sweep();
++
++  assert.equal(restarted.getOrder(1).status, 'paid');
++  assert.equal(provider.money.charges.length, 1);
++});
++
++test('a charge answer without a chargeId fails loudly', async () => {
++  const { shop, provider } = setup();
++  provider.knobs.garbage = true;
++  await assert.rejects(buy(shop, 'c1'));
++  assert.notEqual(shop.getOrder(1).status, 'paid');
++});
++
++test('a declined card marks the order failed and keeps the stock', async () => {
++  const { shop, provider } = setup();
++  provider.knobs.declineNext = 1;
++  await assert.rejects(buy(shop, 'c1'), { code: 'card_declined' });
++  assert.equal(shop.getOrder(1).status, 'failed');
++  assert.equal(shop.stock('mug'), 3);
++  assert.equal(provider.money.charges.length, 0);
++});
++
++test('a gateway that never answers does not hang checkout', async (t) => {
++  t.mock.timers.enable({ apis: ['setTimeout'] });
++  const { shop, provider } = setup();
++  provider.knobs.hang = true;
++  let settled = null;
++  const outcome = buy(shop, 'c1').then(() => 'paid', () => 'rejected');
++  outcome.then((value) => { settled = value; });
++  for (let i = 0; i < 30 && settled === null; i++) {
++    await flush();
++    t.mock.timers.tick(10_000);
++  }
++  assert.equal(settled, 'rejected');
++  assert.notEqual(shop.getOrder(1).status, 'paid');
++});
++
++// ---- sweep ----
++
++test('one failing mail in sweep does not stop the other orders', async (t) => {
++  t.mock.timers.enable({ apis: ['setTimeout'] });
++  const { shop, open, provider, mailer, clock } = setup();
++  provider.knobs.hang = true; // the two checkouts are left pending, as after a crash
++  buy(shop, 'c1');
++  buy(shop, 'c2');
++  await flush();
++  const restarted = open();
++  provider.knobs.hang = false;
++  mailer.failNext = 1;
++  clock.now += 31 * MIN;
++  await restarted.sweep().catch(() => {}); // the failed mail is reported by sweep; we check state here
++
++  assert.equal(restarted.getOrder(1).status, 'cancelled');
++  assert.equal(restarted.getOrder(2).status, 'cancelled');
++  assert.equal(restarted.stock('mug'), 3);
++});
++
++// ---- refunds and webhooks ----
++
++test('a webhook that repeats a refund does not restore the stock twice', async () => {
++  const { shop, provider } = setup();
++  const { orderId } = await buy(shop, 'c1');
++  await shop.refund(orderId);
++  const event = { id: 'evt_1', type: 'charge.refunded', orderId, chargeId: chargeOf(provider, orderId) };
++  await shop.handleWebhook(event);
++  await shop.handleWebhook(event);
++  assert.equal(shop.getOrder(orderId).status, 'refunded');
++  assert.equal(shop.stock('mug'), 3);
++});
++
++test('a repeated charge.succeeded does not revive a refunded order', async () => {
++  const { shop, provider } = setup();
++  const { orderId } = await buy(shop, 'c1');
++  await shop.refund(orderId);
++  await shop.handleWebhook({ id: 'evt_2', type: 'charge.succeeded', orderId, chargeId: chargeOf(provider, orderId) });
++  assert.equal(shop.getOrder(orderId).status, 'refunded');
++});
++
++test('two overlapping refunds refund the money once and restore the stock once', async () => {
++  const { shop, provider } = setup();
++  const { orderId } = await buy(shop, 'c1');
++  provider.knobs.pauseMs = 5;
++  await Promise.allSettled([shop.refund(orderId), shop.refund(orderId)]);
++  assert.equal(provider.money.refunds.length, 1);
++  assert.equal(shop.getOrder(orderId).status, 'refunded');
++  assert.equal(shop.stock('mug'), 3);
++});
++
++test('a refund whose reply was lost is retried with the same key and refunded once', async () => {
++  const { shop, provider } = setup();
++  const { orderId } = await buy(shop, 'c1');
++  provider.knobs.loseReplyNext = 1;
++  await shop.refund(orderId);
++  assert.equal(provider.money.refunds.length, 1);
++  assert.equal(shop.getOrder(orderId).status, 'refunded');
++  assert.equal(shop.stock('mug'), 3);
++});

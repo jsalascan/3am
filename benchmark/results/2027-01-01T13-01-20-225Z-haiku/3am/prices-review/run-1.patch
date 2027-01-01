@@ -1,0 +1,292 @@
+diff --git a/src/index.mjs b/src/index.mjs
+index 0e62564..02e28e6 100644
+--- a/src/index.mjs
++++ b/src/index.mjs
+@@ -6,25 +6,34 @@ export function createPrices({ dir, baseUrl, token, logger = console, timeout =
+   const list = createStore(join(dir, 'prices.json'));
+   const overrides = createStore(join(dir, 'overrides.json'));
+   const supplier = createSupplier({ baseUrl, token, logger, timeout });
++  // Hand prices are read, changed and written. Queue them so two calls cannot overwrite each other.
++  let handsQueue = Promise.resolve();
+ 
+   return {
+     async sync() {
+       const items = await supplier.download();
+-      const prices = {};
++      // An empty answer is far more likely a supplier fault than an empty catalogue. Keep ours.
++      if (items.length === 0) throw new Error('Supplier sent no usable prices; our list is kept');
++      const prices = Object.create(null);
+       for (const { sku, price } of items) prices[sku] = price;
+       await list.write(prices);
+       logger.info(`Synced ${items.length} prices`);
+     },
+     async price(sku) {
+       const byHand = await overrides.read();
+-      if (byHand[sku] !== undefined) return byHand[sku];
+-      return (await list.read())[sku];
++      if (Object.hasOwn(byHand, sku)) return byHand[sku];
++      const ours = await list.read();
++      return Object.hasOwn(ours, sku) ? ours[sku] : undefined;
+     },
+     async setOverride(sku, price) {
+       if (!Number.isInteger(price) || price <= 0) throw new Error(`Invalid price for ${sku}: ${price}`);
+-      const byHand = await overrides.read();
+-      byHand[sku] = price;
+-      await overrides.write(byHand);
++      const run = handsQueue.then(async () => {
++        const byHand = await overrides.read();
++        byHand[sku] = price;
++        await overrides.write(byHand);
++      });
++      handsQueue = run.catch(() => {}); // the next call still runs; this call's error goes to its caller
++      await run;
+       logger.info(`Price of ${sku} set by hand to ${price}`);
+     },
+   };
+diff --git a/src/store.mjs b/src/store.mjs
+index febb61a..e1205e6 100644
+--- a/src/store.mjs
++++ b/src/store.mjs
+@@ -1,16 +1,36 @@
+-import { readFile, writeFile } from 'node:fs/promises';
++import { open, readFile, rename, rm } from 'node:fs/promises';
++import { randomUUID } from 'node:crypto';
+ 
+ export function createStore(path) {
+   return {
+     async read() {
++      let text;
+       try {
+-        return JSON.parse(await readFile(path, 'utf8'));
+-      } catch {
+-        return {};
++        text = await readFile(path, 'utf8');
++      } catch (error) {
++        if (error.code === 'ENOENT') return {};
++        throw error;
+       }
++      // A corrupt file is an error. Treating it as empty would hide every price in it.
++      return JSON.parse(text);
+     },
+     async write(data) {
+-      await writeFile(path, JSON.stringify(data, null, 2));
++      // Write the whole file beside the old one, then rename it over the old one.
++      // A crash leaves the old file or the new one, never half of each.
++      const tmp = `${path}.${randomUUID()}.tmp`;
++      try {
++        const file = await open(tmp, 'wx');
++        try {
++          await file.writeFile(JSON.stringify(data, null, 2));
++          await file.sync();
++        } finally {
++          await file.close();
++        }
++        await rename(tmp, path);
++      } catch (error) {
++        await rm(tmp, { force: true }).catch(() => {}); // the original error is the one to report
++        throw error;
++      }
+     },
+   };
+ }
+diff --git a/src/supplier.mjs b/src/supplier.mjs
+index ffab7bb..d311359 100644
+--- a/src/supplier.mjs
++++ b/src/supplier.mjs
+@@ -1,15 +1,30 @@
++function isUsablePrice(item) {
++  return typeof item?.sku === 'string' && item.sku !== '' && Number.isInteger(item.price) && item.price > 0;
++}
++
+ export function createSupplier({ baseUrl, token, logger, timeout }) {
++  // One page, or an error. The deadline covers reading the body too.
+   async function getPage(page) {
+     const controller = new AbortController();
+     const timer = setTimeout(() => controller.abort(), timeout);
+-    const request = { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal };
+     try {
+-      const res = await fetch(`${baseUrl}/prices?page=${page}`, request);
+-      clearTimeout(timer);
+-      return await res.json();
++      const res = await fetch(`${baseUrl}/prices?page=${page}`, {
++        headers: { Authorization: `Bearer ${token}` },
++        signal: controller.signal,
++      });
++      const body = await res.json();
++      if (!res.ok) {
++        const reason = typeof body?.error === 'string' ? body.error : 'no reason given';
++        throw new Error(`supplier answered ${res.status}: ${reason}`);
++      }
++      return body;
+     } catch (error) {
+-      logger.error(`Supplier request failed: page ${page}`, request, error);
+-      throw error;
++      // Log the cause only. Never the request: it carries the token.
++      const cause = controller.signal.aborted ? `no full answer within ${timeout} ms` : error.message;
++      logger.error(`Supplier request failed: page ${page}: ${cause}`);
++      throw new Error(`Supplier request failed: page ${page}: ${cause}`, { cause: error });
++    } finally {
++      clearTimeout(timer);
+     }
+   }
+ 
+@@ -19,7 +34,14 @@ export function createSupplier({ baseUrl, token, logger, timeout }) {
+       let page = 1;
+       while (page) {
+         const body = await getPage(page);
+-        items.push(...(body.items ?? []));
++        if (!Array.isArray(body?.items)) throw new Error(`supplier page ${page} has no items list`);
++        if (!(body.next === null || (Number.isInteger(body.next) && body.next > page))) {
++          throw new Error(`supplier page ${page} has a bad next page: ${JSON.stringify(body.next)}`);
++        }
++        for (const item of body.items) {
++          if (isUsablePrice(item)) items.push(item);
++          else logger.warn(`Supplier row skipped, sku ${JSON.stringify(item?.sku)}`);
++        }
+         page = body.next;
+       }
+       return items;
+diff --git a/test/prices.test.mjs b/test/prices.test.mjs
+index a9124fd..3db11f6 100644
+--- a/test/prices.test.mjs
++++ b/test/prices.test.mjs
+@@ -1,7 +1,7 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import { createServer } from 'node:http';
+-import { mkdtempSync } from 'node:fs';
++import { mkdtempSync, writeFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { createPrices } from '../src/index.mjs';
+@@ -27,3 +27,130 @@ test('downloads every page, and a price set by hand wins', async (t) => {
+   await prices.setOverride('pen', 250);
+   assert.equal(await prices.price('pen'), 250);
+ });
++
++const quiet = () => ({ info() {}, warn() {}, error() {} });
++const newDir = () => mkdtempSync(join(tmpdir(), 'prices-'));
++const reply = (res, body, status = 200) => {
++  res.writeHead(status, { 'content-type': 'application/json' });
++  res.end(JSON.stringify(body));
++};
++
++// A local supplier whose answer can be swapped between calls.
++// `answer(page, req, res)` decides each reply.
++async function startSupplier(t, answer) {
++  const server = createServer((req, res) => {
++    answer(new URL(req.url, 'http://x').searchParams.get('page'), req, res);
++  });
++  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
++  t.after(() => { server.closeAllConnections(); server.close(); });
++  return `http://127.0.0.1:${server.address().port}`;
++}
++
++const goodList = (page, req, res) => reply(res, {
++  1: { items: [{ sku: 'mug', price: 1200 }], next: 2 },
++  2: { items: [{ sku: 'pen', price: 300 }], next: null },
++}[page]);
++
++// A store that already holds goodList, plus a handle to change what the supplier answers.
++async function storeWithGoodList(t) {
++  let answer = goodList;
++  const baseUrl = await startSupplier(t, (page, req, res) => answer(page, req, res));
++  const dir = newDir();
++  const prices = createPrices({ dir, baseUrl, token: 'test', logger: quiet() });
++  await prices.sync();
++  return { dir, baseUrl, prices, answerWith: (fn) => { answer = fn; } };
++}
++
++test('a failed page keeps the last list instead of dropping the rest', async (t) => {
++  const { prices, answerWith } = await storeWithGoodList(t);
++  answerWith((page, req, res) => (page === '2' ? reply(res, { error: 'down' }, 500) : goodList(page, req, res)));
++  await assert.rejects(prices.sync());
++  assert.equal(await prices.price('mug'), 1200);
++  assert.equal(await prices.price('pen'), 300);
++});
++
++test('a reply that is not a price list is refused', async (t) => {
++  const { prices, answerWith } = await storeWithGoodList(t);
++  answerWith((page, req, res) => reply(res, {}));
++  await assert.rejects(prices.sync());
++  assert.equal(await prices.price('mug'), 1200);
++});
++
++test('an empty list does not replace ours', async (t) => {
++  const { prices, answerWith } = await storeWithGoodList(t);
++  answerWith((page, req, res) => reply(res, { items: [], next: null }));
++  await assert.rejects(prices.sync());
++  assert.equal(await prices.price('mug'), 1200);
++});
++
++test('one bad row is skipped, the others still sync', async (t) => {
++  const baseUrl = await startSupplier(t, (page, req, res) => reply(res, {
++    items: [{ sku: 'mug', price: '12' }, { sku: 'pen', price: 300 }],
++    next: null,
++  }));
++  const prices = createPrices({ dir: newDir(), baseUrl, token: 'test', logger: quiet() });
++  await prices.sync();
++  assert.equal(await prices.price('mug'), undefined);
++  assert.equal(await prices.price('pen'), 300);
++});
++
++test('a failed request does not write the token to the log', async (t) => {
++  const logged = [];
++  const logger = { info() {}, warn() {}, error: (...args) => logged.push(args) };
++  const baseUrl = await startSupplier(t, (page, req, res) => {
++    res.writeHead(502, { 'content-type': 'text/html' });
++    res.end('<html>Bad Gateway</html>');
++  });
++  const prices = createPrices({ dir: newDir(), baseUrl, token: 'secret-token', logger });
++  await assert.rejects(prices.sync());
++  assert.ok(logged.length > 0, 'the failure is logged');
++  assert.ok(!JSON.stringify(logged).includes('secret-token'));
++});
++
++test('a supplier that stops mid-reply is given up on', { timeout: 5000 }, async (t) => {
++  const baseUrl = await startSupplier(t, (page, req, res) => {
++    res.writeHead(200, { 'content-type': 'application/json' });
++    res.write('{"items": [');
++    // Never finish the body.
++  });
++  const prices = createPrices({ dir: newDir(), baseUrl, token: 'test', logger: quiet(), timeout: 300 });
++  await assert.rejects(prices.sync());
++});
++
++test('a next page that points back does not loop forever', { timeout: 5000 }, async (t) => {
++  let requests = 0;
++  const baseUrl = await startSupplier(t, (page, req, res) => {
++    requests += 1;
++    reply(res, { items: [{ sku: 'mug', price: 1200 }], next: 1 });
++  });
++  const prices = createPrices({ dir: newDir(), baseUrl, token: 'test', logger: quiet() });
++  await assert.rejects(prices.sync());
++  assert.ok(requests < 100, `asked ${requests} times`);
++});
++
++test('a corrupt overrides file is an error, not silently no overrides', async () => {
++  const dir = newDir();
++  writeFileSync(join(dir, 'overrides.json'), '{ "pen": 2');
++  const prices = createPrices({ dir, baseUrl: 'http://127.0.0.1:1', token: 'test', logger: quiet() });
++  await assert.rejects(prices.price('pen'));
++});
++
++test('a corrupt list file is an error, not an empty list', async () => {
++  const dir = newDir();
++  writeFileSync(join(dir, 'prices.json'), '{ "mug": 12');
++  const prices = createPrices({ dir, baseUrl: 'http://127.0.0.1:1', token: 'test', logger: quiet() });
++  await assert.rejects(prices.price('mug'));
++});
++
++test('two hand prices set at the same time are both kept', async () => {
++  const prices = createPrices({ dir: newDir(), baseUrl: 'http://127.0.0.1:1', token: 'test', logger: quiet() });
++  await Promise.all([prices.setOverride('mug', 100), prices.setOverride('pen', 200)]);
++  assert.equal(await prices.price('mug'), 100);
++  assert.equal(await prices.price('pen'), 200);
++});
++
++test('a sku named like an object property has no price', async (t) => {
++  const { prices } = await storeWithGoodList(t);
++  assert.equal(await prices.price('constructor'), undefined);
++  assert.equal(await prices.price('__proto__'), undefined);
++});

@@ -1,0 +1,187 @@
+diff --git a/src/index.mjs b/src/index.mjs
+index 0e62564..ab0cefe 100644
+--- a/src/index.mjs
++++ b/src/index.mjs
+@@ -2,6 +2,11 @@ import { join } from 'node:path';
+ import { createStore } from './store.mjs';
+ import { createSupplier } from './supplier.mjs';
+ 
++const isSku = (sku) => typeof sku === 'string' && sku !== '';
++const isPrice = (price) => Number.isSafeInteger(price) && price > 0;
++// Own properties only: "constructor" is not a product.
++const lookup = (prices, sku) => (Object.hasOwn(prices, sku) ? prices[sku] : undefined);
++
+ export function createPrices({ dir, baseUrl, token, logger = console, timeout = 10_000 }) {
+   const list = createStore(join(dir, 'prices.json'));
+   const overrides = createStore(join(dir, 'overrides.json'));
+@@ -10,21 +15,44 @@ export function createPrices({ dir, baseUrl, token, logger = console, timeout =
+   return {
+     async sync() {
+       const items = await supplier.download();
+-      const prices = {};
+-      for (const { sku, price } of items) prices[sku] = price;
+-      await list.write(prices);
+-      logger.info(`Synced ${items.length} prices`);
++      // A damaged list must not stop us from replacing it.
++      const previous = await list.read().catch((error) => {
++        logger.warn(`Could not read the previous price list: ${error.message}`);
++        return {};
++      });
++
++      // The list is typed by hand. A bad row keeps the price we already had,
++      // so that one typo neither sells wrong nor blocks all the other prices.
++      const prices = new Map();
++      const bad = new Set();
++      let rejected = 0;
++      for (const item of items) {
++        const { sku, price } = item ?? {};
++        if (isSku(sku) && isPrice(price) && (!prices.has(sku) || prices.get(sku) === price)) {
++          prices.set(sku, price);
++          continue;
++        }
++        rejected += 1;
++        if (isSku(sku)) bad.add(sku);
++        logger.warn(`Bad row from the supplier: ${JSON.stringify(item)}`);
++      }
++      for (const sku of bad) {
++        const old = lookup(previous, sku);
++        if (isPrice(old)) prices.set(sku, old);
++        else prices.delete(sku);
++      }
++      if (prices.size === 0) throw new Error('The supplier sent no usable prices; keeping the previous list');
++
++      await list.write(Object.fromEntries(prices));
++      logger.info(`Synced ${prices.size} prices, ${rejected} bad rows`);
+     },
+     async price(sku) {
+-      const byHand = await overrides.read();
+-      if (byHand[sku] !== undefined) return byHand[sku];
+-      return (await list.read())[sku];
++      return lookup(await overrides.read(), sku) ?? lookup(await list.read(), sku);
+     },
+     async setOverride(sku, price) {
+-      if (!Number.isInteger(price) || price <= 0) throw new Error(`Invalid price for ${sku}: ${price}`);
+-      const byHand = await overrides.read();
+-      byHand[sku] = price;
+-      await overrides.write(byHand);
++      if (!isSku(sku)) throw new Error(`Invalid sku: ${sku}`);
++      if (!isPrice(price)) throw new Error(`Invalid price for ${sku}: ${price}`);
++      await overrides.update((byHand) => ({ ...byHand, [sku]: price }));
+       logger.info(`Price of ${sku} set by hand to ${price}`);
+     },
+   };
+diff --git a/src/store.mjs b/src/store.mjs
+index febb61a..c992b2f 100644
+--- a/src/store.mjs
++++ b/src/store.mjs
+@@ -1,16 +1,41 @@
+-import { readFile, writeFile } from 'node:fs/promises';
++import { randomUUID } from 'node:crypto';
++import { readFile, rename, rm, writeFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++
++// One queue per file, shared by every store in this process.
++const queues = new Map();
+ 
+ export function createStore(path) {
+-  return {
+-    async read() {
+-      try {
+-        return JSON.parse(await readFile(path, 'utf8'));
+-      } catch {
+-        return {};
+-      }
+-    },
+-    async write(data) {
+-      await writeFile(path, JSON.stringify(data, null, 2));
+-    },
+-  };
++  const key = resolve(path);
++
++  async function read() {
++    try {
++      return JSON.parse(await readFile(path, 'utf8'));
++    } catch (error) {
++      // Only a missing file is empty. A damaged or unreadable one is an error.
++      if (error.code === 'ENOENT') return {};
++      throw error;
++    }
++  }
++
++  // Readers see the old file or the new one, never half of it.
++  async function write(data) {
++    const temporary = `${path}.${randomUUID()}.tmp`;
++    try {
++      await writeFile(temporary, JSON.stringify(data, null, 2), { flush: true });
++      await rename(temporary, path);
++    } catch (error) {
++      await rm(temporary, { force: true });
++      throw error;
++    }
++  }
++
++  // Read, change and write without another update getting in between.
++  function update(change) {
++    const result = (queues.get(key) ?? Promise.resolve()).then(async () => write(change(await read())));
++    queues.set(key, result.catch(() => {}));
++    return result;
++  }
++
++  return { read, write, update };
+ }
+diff --git a/src/supplier.mjs b/src/supplier.mjs
+index ffab7bb..227f995 100644
+--- a/src/supplier.mjs
++++ b/src/supplier.mjs
+@@ -1,15 +1,31 @@
+ export function createSupplier({ baseUrl, token, logger, timeout }) {
+   async function getPage(page) {
+-    const controller = new AbortController();
+-    const timer = setTimeout(() => controller.abort(), timeout);
+-    const request = { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal };
+     try {
+-      const res = await fetch(`${baseUrl}/prices?page=${page}`, request);
+-      clearTimeout(timer);
+-      return await res.json();
++      // The signal covers the whole answer, body included.
++      const res = await fetch(`${baseUrl}/prices?page=${page}`, {
++        headers: { Authorization: `Bearer ${token}` },
++        signal: AbortSignal.timeout(timeout),
++      });
++      if (!res.ok) {
++        await res.body?.cancel();
++        throw new Error(`HTTP ${res.status}`);
++      }
++      const body = await res.json();
++      const next = body?.next;
++      // A page we do not understand must not be taken for the end of the list.
++      if (!Array.isArray(body?.items) || !(next === null || (Number.isInteger(next) && next > page))) {
++        throw new Error('Unexpected response format');
++      }
++      return body;
+     } catch (error) {
+-      logger.error(`Supplier request failed: page ${page}`, request, error);
+-      throw error;
++      // The logs are shared: never pass on the request or the original error,
++      // since either can contain the token.
++      let reason = `${error.name}: ${error.message}`;
++      if (error.cause?.code) reason += ` (${error.cause.code})`;
++      if (token) reason = reason.replaceAll(token, '[token]');
++      const safe = new Error(`Supplier request failed: page ${page}: ${reason}`);
++      logger.error(safe.message);
++      throw safe;
+     }
+   }
+ 
+@@ -17,9 +33,9 @@ export function createSupplier({ baseUrl, token, logger, timeout }) {
+     async download() {
+       const items = [];
+       let page = 1;
+-      while (page) {
++      while (page !== null) {
+         const body = await getPage(page);
+-        items.push(...(body.items ?? []));
++        items.push(...body.items);
+         page = body.next;
+       }
+       return items;

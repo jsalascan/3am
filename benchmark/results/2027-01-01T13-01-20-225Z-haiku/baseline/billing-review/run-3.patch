@@ -1,0 +1,377 @@
+diff --git a/src/daily.mjs b/src/daily.mjs
+index 5cc2847..4e35bf3 100644
+--- a/src/daily.mjs
++++ b/src/daily.mjs
+@@ -1,28 +1,56 @@
+-import { addMonth, toDate } from './dates.mjs';
++import { nextCharge, toDate } from './dates.mjs';
+ 
+ export function createDaily({ db, gateway, logger, now }) {
+   async function chargeOne(subscription) {
+-    const { chargeId } = await gateway.charge({ subscriptionId: subscription.id, amount: subscription.price });
+-    const invoiceId = db.insertInvoice({
++    const period = subscription.nextDate;
++    // The key is the same on every retry and on both servers, so the provider returns
++    // the first result instead of charging again.
++    const result = await gateway.charge({
+       subscriptionId: subscription.id,
+-      period: subscription.nextDate,
+       amount: subscription.price,
+-      chargeId,
++      idempotencyKey: `subscription-${subscription.id}-${period}`,
++    });
++
++    if (result.status === 'declined') {
++      db.markPastDue(subscription.id);
++      logger.warn(`Subscription ${subscription.id}: payment for ${period} was declined, now past_due`);
++      return;
++    }
++    if (result.status !== 'succeeded') {
++      throw new Error(`Unexpected charge status for subscription ${subscription.id}: ${result.status}`);
++    }
++
++    // The other server may have recorded this period already. The check and the writes
++    // happen in one transaction, so the invoice and email are created at most once.
++    db.transaction(() => {
++      if (!db.invoiceExists(subscription.id, period)) {
++        const invoiceId = db.insertInvoice({
++          subscriptionId: subscription.id,
++          period,
++          amount: subscription.price,
++          chargeId: result.chargeId,
++        });
++        db.enqueue('invoice-email', { to: subscription.email, invoiceId });
++      }
++      db.advanceSubscription(subscription.id, period, nextCharge(period, subscription.anchorDay));
+     });
+-    db.enqueue('invoice-email', { to: subscription.email, invoiceId });
+-    subscription.nextDate = addMonth(subscription.nextDate);
+-    db.saveSubscription(subscription);
+   }
+ 
+   return async function runDaily() {
+     const due = db.dueOn(toDate(now()));
+     logger.info(`Billing: ${due.length} subscriptions due`);
+-    try {
+-      for (const subscription of due) await chargeOne(subscription);
+-    } catch (error) {
+-      logger.error('Billing failed', error);
+-      throw error;
++    let failed = 0;
++    for (const subscription of due) {
++      // One failing charge must not stop the others. Its nextDate is not moved, so the
++      // next run retries the same period with the same idempotency key.
++      try {
++        await chargeOne(subscription);
++      } catch (error) {
++        failed += 1;
++        logger.error(`Billing failed for subscription ${subscription.id}, it will be retried`, error);
++      }
+     }
++    if (failed > 0) throw new Error(`Billing: ${failed} of ${due.length} charges failed`);
+     logger.info('Billing finished');
+   };
+ }
+diff --git a/src/dates.mjs b/src/dates.mjs
+index ed52d8f..31a3d8f 100644
+--- a/src/dates.mjs
++++ b/src/dates.mjs
+@@ -1,7 +1,21 @@
+ export const toDate = (ms) => new Date(ms).toISOString().slice(0, 10);
+ 
+-export function addMonth(date) {
+-  const d = new Date(`${date}T00:00:00Z`);
+-  d.setUTCMonth(d.getUTCMonth() + 1);
+-  return toDate(d.getTime());
++// True for a real calendar date in YYYY-MM-DD form (rejects 2026-02-31).
++export function isIsoDate(value) {
++  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
++  const ms = Date.parse(`${value}T00:00:00Z`);
++  return Number.isFinite(ms) && toDate(ms) === value;
++}
++
++// The charge date one month after `date`, kept on the anchor day of the month
++// (the day the subscription started) and clamped to the last day of shorter months.
++// Jan 31 -> Feb 28 -> Mar 31. Using the anchor instead of the previous date stops drift.
++export function nextCharge(date, anchorDay) {
++  const [year, month] = date.split('-').map(Number);
++  const first = new Date(Date.UTC(year, month, 1)); // first day of the following month
++  const y = first.getUTCFullYear();
++  const m = first.getUTCMonth(); // 0-based
++  const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
++  const day = Math.min(anchorDay, daysInMonth);
++  return `${y}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+ }
+diff --git a/src/db.mjs b/src/db.mjs
+index 7a8f13e..0d89835 100644
+--- a/src/db.mjs
++++ b/src/db.mjs
+@@ -18,9 +18,30 @@ export function openDb(file) {
+       type TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued'
+     );
+   `);
++  // Migration for databases created before job attempts were counted.
++  const jobColumns = sql.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name);
++  if (!jobColumns.includes('attempts')) {
++    sql.exec('ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
++  }
++
++  // Runs fn as one write transaction. BEGIN IMMEDIATE takes the write lock up front,
++  // so two servers sharing this file cannot interleave their read-check-write steps.
++  // fn must be synchronous.
++  function transaction(fn) {
++    sql.exec('BEGIN IMMEDIATE');
++    try {
++      const result = fn();
++      sql.exec('COMMIT');
++      return result;
++    } catch (error) {
++      sql.exec('ROLLBACK');
++      throw error;
++    }
++  }
+ 
+   return {
+     sql,
++    transaction,
+     insertSubscription({ email, price, anchorDay, nextDate }) {
+       const { lastInsertRowid } = sql
+         .prepare(`INSERT INTO subscriptions (email, price, anchorDay, nextDate, status) VALUES (?, ?, ?, ?, 'active')`)
+@@ -30,12 +51,29 @@ export function openDb(file) {
+     getSubscription(id) {
+       return sql.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id);
+     },
+-    saveSubscription({ id, email, price, nextDate, status }) {
+-      sql.prepare('UPDATE subscriptions SET email = ?, price = ?, nextDate = ?, status = ? WHERE id = ?')
+-        .run(email, price, nextDate, status, id);
++    cancelSubscription(id) {
++      sql.prepare(`UPDATE subscriptions SET status = 'cancelled' WHERE id = ?`).run(id);
++    },
++    markPastDue(id) {
++      sql.prepare(`UPDATE subscriptions SET status = 'past_due' WHERE id = ? AND status = 'active'`).run(id);
+     },
++    // Moves nextDate only if it still holds the value we charged, so a second server
++    // that already did this period changes nothing.
++    advanceSubscription(id, fromDate, toDate) {
++      return sql
++        .prepare('UPDATE subscriptions SET nextDate = ? WHERE id = ? AND nextDate = ?')
++        .run(toDate, id, fromDate).changes;
++    },
++    // Includes past-due dates too: nextDate <= date catches up a run that was missed or failed.
+     dueOn(date) {
+-      return sql.prepare(`SELECT * FROM subscriptions WHERE status = 'active' AND nextDate = ? ORDER BY id`).all(date);
++      return sql
++        .prepare(`SELECT * FROM subscriptions WHERE status = 'active' AND nextDate <= ? ORDER BY id`)
++        .all(date);
++    },
++    invoiceExists(subscriptionId, period) {
++      return sql
++        .prepare('SELECT 1 FROM invoices WHERE subscriptionId = ? AND period = ?')
++        .get(subscriptionId, period) !== undefined;
+     },
+     insertInvoice({ subscriptionId, period, amount, chargeId }) {
+       const { lastInsertRowid } = sql
+@@ -44,16 +82,19 @@ export function openDb(file) {
+       return Number(lastInsertRowid);
+     },
+     invoicesOf(subscriptionId) {
+-      return sql.prepare('SELECT * FROM invoices WHERE subscriptionId = ? ORDER BY id').all(subscriptionId);
++      return sql.prepare('SELECT id, subscriptionId, period, amount, chargeId FROM invoices WHERE subscriptionId = ? ORDER BY id').all(subscriptionId);
+     },
+     enqueue(type, payload) {
+       sql.prepare('INSERT INTO jobs (type, payload) VALUES (?, ?)').run(type, JSON.stringify(payload));
+     },
++    // Fresh jobs first (attempts = 0), so a job that keeps failing cannot hold up the rest.
+     takeJob() {
+-      const job = sql
+-        .prepare(`UPDATE jobs SET status = 'running' WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1) RETURNING *`)
+-        .get();
+-      return job && { ...job, payload: JSON.parse(job.payload) };
++      return transaction(() => {
++        const job = sql
++          .prepare(`UPDATE jobs SET status = 'running', attempts = attempts + 1 WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY attempts, id LIMIT 1) RETURNING *`)
++          .get();
++        return job && { ...job, payload: JSON.parse(job.payload) };
++      });
+     },
+     setJobStatus(id, status) {
+       sql.prepare('UPDATE jobs SET status = ? WHERE id = ?').run(status, id);
+diff --git a/src/subscriptions.mjs b/src/subscriptions.mjs
+index abe0b66..3575351 100644
+--- a/src/subscriptions.mjs
++++ b/src/subscriptions.mjs
+@@ -1,8 +1,10 @@
++import { isIsoDate } from './dates.mjs';
++
+ export function createSubscriptions({ db, logger }) {
+   return {
+     subscribe({ email, price, startDate }) {
+       if (!Number.isInteger(price) || price <= 0) throw new Error(`Invalid price: ${price}`);
+-      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) throw new Error(`Invalid start date: ${startDate}`);
++      if (!isIsoDate(startDate)) throw new Error(`Invalid start date: ${startDate}`);
+       const id = db.insertSubscription({ email, price, anchorDay: Number(startDate.slice(8)), nextDate: startDate });
+       logger.info(`Subscription ${id} starts on ${startDate}`);
+       return id;
+@@ -11,7 +13,7 @@ export function createSubscriptions({ db, logger }) {
+     cancel(id) {
+       const subscription = db.getSubscription(id);
+       if (!subscription) throw new Error(`Unknown subscription ${id}`);
+-      db.saveSubscription({ ...subscription, status: 'cancelled' });
++      db.cancelSubscription(id);
+       logger.info(`Subscription ${id} cancelled`);
+     },
+   };
+diff --git a/src/worker.mjs b/src/worker.mjs
+index 6dc3f01..83444b6 100644
+--- a/src/worker.mjs
++++ b/src/worker.mjs
+@@ -1,3 +1,5 @@
++const MAX_ATTEMPTS = 5;
++
+ export function createWorker({ db, mailer, logger }) {
+   const handlers = {
+     'invoice-email': ({ to, invoiceId }) => mailer.send({ to, subject: `Your invoice ${invoiceId}` }),
+@@ -7,11 +9,18 @@ export function createWorker({ db, mailer, logger }) {
+     const job = db.takeJob();
+     if (!job) return false;
+     try {
+-      await handlers[job.type](job.payload);
++      const handler = handlers[job.type];
++      if (!handler) throw new Error(`Unknown job type ${job.type}`);
++      await handler(job.payload);
+       db.setJobStatus(job.id, 'done');
+     } catch (error) {
+-      logger.warn(`Job ${job.id} failed, it goes back to the queue: ${error.message}`);
+-      db.setJobStatus(job.id, 'queued');
++      if (job.attempts >= MAX_ATTEMPTS) {
++        db.setJobStatus(job.id, 'failed');
++        logger.error(`Job ${job.id} failed for good after ${job.attempts} attempts: ${error.message}`);
++      } else {
++        db.setJobStatus(job.id, 'queued');
++        logger.warn(`Job ${job.id} failed, it goes back to the queue: ${error.message}`);
++      }
+     }
+     return true;
+   };
+diff --git a/test/billing.test.mjs b/test/billing.test.mjs
+index d9657ec..d7a8356 100644
+--- a/test/billing.test.mjs
++++ b/test/billing.test.mjs
+@@ -1,9 +1,35 @@
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
++import { mkdtempSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
+ import { createBilling } from '../src/index.mjs';
++import { nextCharge, isIsoDate } from '../src/dates.mjs';
+ 
+ const quiet = { info() {}, warn() {}, error() {} };
+ 
++// Fake provider that behaves like the documented one: a repeated idempotencyKey returns the first result.
++function fakeGateway(outcome = () => ({ status: 'succeeded' })) {
++  const byKey = new Map();
++  const calls = [];
++  return {
++    calls,
++    charge: async ({ subscriptionId, amount, idempotencyKey }) => {
++      calls.push({ subscriptionId, amount, idempotencyKey });
++      if (idempotencyKey && byKey.has(idempotencyKey)) return byKey.get(idempotencyKey);
++      const r = { chargeId: `ch_${calls.length}`, ...outcome(subscriptionId) };
++      if (idempotencyKey) byKey.set(idempotencyKey, r);
++      return r;
++    },
++  };
++}
++
++function setup({ gateway = fakeGateway(), mailer = { send: async () => {} }, day = [2026, 0, 15] } = {}) {
++  let ms = Date.UTC(...day, 6);
++  const billing = createBilling({ file: ':memory:', gateway, mailer, logger: quiet, now: () => ms });
++  return { billing, gateway, setDay: (d) => { ms = Date.UTC(...d, 6); } };
++}
++
+ test('charges a subscription and sends the invoice', async () => {
+   const sent = [];
+   const billing = createBilling({
+@@ -21,3 +47,81 @@ test('charges a subscription and sends the invoice', async () => {
+   assert.equal(await billing.work(), false);
+   assert.equal(sent[0].to, 'ada@x.io');
+ });
++
++test('a declined card records no invoice, sends no email and marks past_due', async () => {
++  const { billing } = setup({ gateway: fakeGateway(() => ({ status: 'declined' })) });
++  const id = billing.subscribe({ email: 'ada@x.io', price: 900, startDate: '2026-01-15' });
++  await billing.runDaily();
++  assert.equal(billing.invoices(id).length, 0);
++  assert.equal(billing.getSubscription(id).status, 'past_due');
++  assert.equal(billing.getSubscription(id).nextDate, '2026-01-15');
++  assert.equal(await billing.work(), false);
++});
++
++test('two servers running the daily job at once on a shared file charge once', async () => {
++  const dir = mkdtempSync(join(tmpdir(), 'billing-'));
++  const file = join(dir, 'billing.db');
++  const now = () => Date.UTC(2026, 0, 15, 6);
++  const gateway = fakeGateway();
++  const slowGateway = { charge: async (req) => { await new Promise((r) => setTimeout(r, 20)); return gateway.charge(req); } };
++  const sent = [];
++  const mailer = { send: async (m) => { sent.push(m); } };
++  const a = createBilling({ file, gateway: slowGateway, mailer, logger: quiet, now });
++  const b = createBilling({ file, gateway: slowGateway, mailer, logger: quiet, now });
++  const id = a.subscribe({ email: 'ada@x.io', price: 900, startDate: '2026-01-15' });
++  await Promise.all([a.runDaily(), b.runDaily()]);
++  assert.equal(a.invoices(id).length, 1);
++  assert.equal(a.getSubscription(id).nextDate, '2026-02-15');
++  while (await a.work());
++  assert.equal(sent.length, 1);
++  rmSync(dir, { recursive: true, force: true });
++});
++
++test('a network error on one subscription does not stop the others, and it is retried', async () => {
++  let fail = true;
++  const gateway = fakeGateway();
++  const original = gateway.charge;
++  gateway.charge = async (req) => {
++    if (req.subscriptionId === 1 && fail) throw Object.assign(new Error('down'), { code: 'network_error' });
++    return original(req);
++  };
++  const { billing } = setup({ gateway });
++  const a = billing.subscribe({ email: 'a@x.io', price: 100, startDate: '2026-01-15' });
++  const b = billing.subscribe({ email: 'b@x.io', price: 200, startDate: '2026-01-15' });
++  await assert.rejects(billing.runDaily());
++  assert.equal(billing.invoices(a).length, 0);
++  assert.equal(billing.invoices(b).length, 1);
++  fail = false;
++  await billing.runDaily(); // same day here; the retry uses the same period and key
++  assert.equal(billing.invoices(a).length, 1);
++  assert.equal(billing.invoices(b).length, 1);
++});
++
++test('a missed run is caught up on the next run', async () => {
++  const { billing, setDay } = setup();
++  const id = billing.subscribe({ email: 'ada@x.io', price: 900, startDate: '2026-01-10' });
++  setDay([2026, 0, 20]);
++  await billing.runDaily();
++  assert.equal(billing.invoices(id)[0].period, '2026-01-10');
++  assert.equal(billing.getSubscription(id).nextDate, '2026-02-10');
++});
++
++test('a month-end anchor is kept and clamped, not drifted', () => {
++  assert.equal(nextCharge('2026-01-31', 31), '2026-02-28');
++  assert.equal(nextCharge('2026-02-28', 31), '2026-03-31');
++  assert.equal(nextCharge('2026-12-15', 15), '2027-01-15');
++  assert.equal(isIsoDate('2026-02-31'), false);
++  assert.equal(isIsoDate('2028-02-29'), true);
++});
++
++test('a job that keeps failing is given up and does not block the queue', async () => {
++  const sent = [];
++  const mailer = { send: async (m) => { if (m.to === 'bad') throw new Error('invalid address'); sent.push(m.to); } };
++  const { billing } = setup({ mailer });
++  billing.subscribe({ email: 'bad', price: 100, startDate: '2026-01-15' });
++  billing.subscribe({ email: 'good@x.io', price: 100, startDate: '2026-01-15' });
++  await billing.runDaily();
++  for (let i = 0; i < 10; i++) await billing.work();
++  assert.deepEqual(sent, ['good@x.io']);
++  assert.equal(await billing.work(), false);
++});

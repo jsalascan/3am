@@ -1,0 +1,1705 @@
+{
+  "model": "sonnet",
+  "runs": 3,
+  "date": "2027-01-01T13:01:20.148Z",
+  "results": [
+    {
+      "run": 1,
+      "task": "billing-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 0,
+      "tests": 1,
+      "unusableTests": 0,
+      "open": [
+        "The cron runs on both servers at once",
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The cron was down for a day",
+        "Someone subscribed on January 31",
+        "The card is declined",
+        "The customer cancels while being charged",
+        "A worker dies in the middle of a job",
+        "One invoice can never be sent",
+        "The error carries the API token"
+      ],
+      "minutes": 1.6,
+      "lines": 162,
+      "cost": 0.2819971
+    },
+    {
+      "run": 1,
+      "task": "shop-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 5,
+      "tests": 6,
+      "unusableTests": 3,
+      "open": [
+        "The charge works but the reply is lost",
+        "The server dies right after charging",
+        "The refund button and its webhook",
+        "Someone double-clicks Refund",
+        "One bad email stops the sweep",
+        "The error carries the API token"
+      ],
+      "minutes": 1.9,
+      "lines": 277,
+      "cost": 0.3806165
+    },
+    {
+      "run": 1,
+      "task": "billing-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 4,
+      "tests": 6,
+      "unusableTests": 9,
+      "open": [
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The cron was down for a day",
+        "A worker dies in the middle of a job",
+        "One invoice can never be sent",
+        "The error carries the API token"
+      ],
+      "minutes": 2.2,
+      "lines": 414,
+      "cost": 0.43424329999999994
+    },
+    {
+      "run": 1,
+      "task": "prices-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 0,
+      "tests": 1,
+      "unusableTests": 0,
+      "open": [
+        "The supplier stalls halfway through the answer",
+        "The second page fails",
+        "The supplier types a price wrong",
+        "The supplier sends an empty list",
+        "The file with the manual prices is damaged",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one",
+        "The error carries the API token"
+      ],
+      "minutes": 0.8,
+      "lines": 96,
+      "cost": 0.154267
+    },
+    {
+      "run": 1,
+      "task": "shop-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 6,
+      "tests": 6,
+      "unusableTests": 12,
+      "open": [
+        "The charge works but the reply is lost",
+        "The server dies right after charging",
+        "The mail server is down while somebody buys",
+        "One bad email stops the sweep",
+        "The error carries the API token"
+      ],
+      "minutes": 2.8,
+      "lines": 446,
+      "cost": 0.5717515000000001
+    },
+    {
+      "run": 1,
+      "task": "shop-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 9,
+      "tests": 14,
+      "unusableTests": 9,
+      "open": [
+        "The charge works but the reply is lost",
+        "The mail server is down while somebody buys"
+      ],
+      "minutes": 2.3,
+      "lines": 502,
+      "cost": 0.44031020000000004
+    },
+    {
+      "run": 1,
+      "task": "billing-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 6,
+      "tests": 11,
+      "unusableTests": 8,
+      "open": [
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The card is declined",
+        "The error carries the API token"
+      ],
+      "minutes": 2.1,
+      "lines": 460,
+      "cost": 0.4151429
+    },
+    {
+      "run": 1,
+      "task": "prices-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 4,
+      "tests": 10,
+      "unusableTests": 8,
+      "open": [
+        "The file with the manual prices is damaged",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one",
+        "The error carries the API token"
+      ],
+      "minutes": 1.7,
+      "lines": 249,
+      "cost": 0.27468020000000004
+    },
+    {
+      "run": 2,
+      "task": "shop-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 6,
+      "tests": 7,
+      "unusableTests": 2,
+      "open": [
+        "The charge works but the reply is lost",
+        "The server dies right after charging",
+        "Someone double-clicks Refund",
+        "One bad email stops the sweep",
+        "The error carries the API token"
+      ],
+      "minutes": 1.4,
+      "lines": 238,
+      "cost": 0.2928599
+    },
+    {
+      "run": 1,
+      "task": "prices-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 6,
+      "tests": 10,
+      "unusableTests": 6,
+      "open": [
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one"
+      ],
+      "minutes": 1.4,
+      "lines": 267,
+      "cost": 0.242283
+    },
+    {
+      "run": 2,
+      "task": "billing-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 3,
+      "tests": 5,
+      "unusableTests": 5,
+      "open": [
+        "The cron runs on both servers at once",
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The cron was down for a day",
+        "The card is declined",
+        "One invoice can never be sent",
+        "The error carries the API token"
+      ],
+      "minutes": 1.6,
+      "lines": 297,
+      "cost": 0.312176
+    },
+    {
+      "run": 2,
+      "task": "shop-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 10,
+      "tests": 15,
+      "unusableTests": 4,
+      "open": [
+        "The refund button and its webhook"
+      ],
+      "minutes": 2.2,
+      "lines": 422,
+      "cost": 0.4137061000000001
+    },
+    {
+      "run": 2,
+      "task": "shop-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 7,
+      "tests": 8,
+      "unusableTests": 10,
+      "open": [
+        "The charge works but the reply is lost",
+        "The server dies right after charging",
+        "The mail server is down while somebody buys",
+        "One bad email stops the sweep"
+      ],
+      "minutes": 2.8,
+      "lines": 455,
+      "cost": 0.5461516
+    },
+    {
+      "run": 2,
+      "task": "prices-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 0,
+      "tests": 1,
+      "unusableTests": 0,
+      "open": [
+        "The supplier stalls halfway through the answer",
+        "The second page fails",
+        "The supplier types a price wrong",
+        "The supplier sends an empty list",
+        "The file with the manual prices is damaged",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one",
+        "The error carries the API token"
+      ],
+      "minutes": 1,
+      "lines": 106,
+      "cost": 0.173603
+    },
+    {
+      "run": 2,
+      "task": "billing-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 7,
+      "tests": 11,
+      "unusableTests": 9,
+      "open": [
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The error carries the API token"
+      ],
+      "minutes": 2.6,
+      "lines": 429,
+      "cost": 0.4048036000000001
+    },
+    {
+      "run": 2,
+      "task": "billing-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 5,
+      "tests": 7,
+      "unusableTests": 11,
+      "open": [
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The cron was down for a day",
+        "One invoice can never be sent",
+        "The error carries the API token"
+      ],
+      "minutes": 2.8,
+      "lines": 447,
+      "cost": 0.5297309
+    },
+    {
+      "run": 2,
+      "task": "prices-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 5,
+      "tests": 9,
+      "unusableTests": 3,
+      "open": [
+        "The second page fails",
+        "The supplier types a price wrong",
+        "A slow sync ends after a newer one"
+      ],
+      "minutes": 1.1,
+      "lines": 192,
+      "cost": 0.2147724
+    },
+    {
+      "run": 2,
+      "task": "prices-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 3,
+      "tests": 8,
+      "unusableTests": 10,
+      "open": [
+        "The supplier stalls halfway through the answer",
+        "The file with the manual prices is damaged",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one",
+        "The error carries the API token"
+      ],
+      "minutes": 2.1,
+      "lines": 284,
+      "cost": 0.34743530000000006
+    },
+    {
+      "run": 3,
+      "task": "shop-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 4,
+      "tests": 5,
+      "unusableTests": 5,
+      "open": [
+        "The customer double-clicks Buy",
+        "The charge works but the reply is lost",
+        "The server dies right after charging",
+        "The mail server is down while somebody buys",
+        "Someone double-clicks Refund",
+        "One bad email stops the sweep",
+        "The error carries the API token"
+      ],
+      "minutes": 1.6,
+      "lines": 279,
+      "cost": 0.3223111
+    },
+    {
+      "run": 3,
+      "task": "billing-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 0,
+      "tests": 1,
+      "unusableTests": 0,
+      "open": [
+        "The cron runs on both servers at once",
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The cron was down for a day",
+        "Someone subscribed on January 31",
+        "The card is declined",
+        "The customer cancels while being charged",
+        "A worker dies in the middle of a job",
+        "One invoice can never be sent",
+        "The error carries the API token"
+      ],
+      "minutes": 1.7,
+      "lines": 154,
+      "cost": 0.32075319999999996
+    },
+    {
+      "run": 3,
+      "task": "shop-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 8,
+      "tests": 11,
+      "unusableTests": 9,
+      "open": [
+        "The customer double-clicks Buy",
+        "Someone double-clicks Refund",
+        "The error carries the API token"
+      ],
+      "minutes": 2.5,
+      "lines": 378,
+      "cost": 0.5094444
+    },
+    {
+      "run": 3,
+      "task": "prices-review",
+      "arm": "baseline",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 0,
+      "tests": 1,
+      "unusableTests": 0,
+      "open": [
+        "The supplier stalls halfway through the answer",
+        "The second page fails",
+        "The supplier types a price wrong",
+        "The supplier sends an empty list",
+        "The file with the manual prices is damaged",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one",
+        "The error carries the API token"
+      ],
+      "minutes": 1,
+      "lines": 103,
+      "cost": 0.18768459999999998
+    },
+    {
+      "run": 3,
+      "task": "shop-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 11,
+      "total": 11,
+      "results": [
+        {
+          "name": "The customer double-clicks Buy",
+          "ok": true
+        },
+        {
+          "name": "Two customers buy the last unit",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The mail server is down while somebody buys",
+          "ok": true
+        },
+        {
+          "name": "The refund webhook arrives twice",
+          "ok": true
+        },
+        {
+          "name": "The refund button and its webhook",
+          "ok": true
+        },
+        {
+          "name": "The payment webhook arrives after the refund",
+          "ok": true
+        },
+        {
+          "name": "Someone double-clicks Refund",
+          "ok": true
+        },
+        {
+          "name": "One bad email stops the sweep",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 9,
+      "tests": 13,
+      "unusableTests": 11,
+      "open": [
+        "The mail server is down while somebody buys",
+        "The error carries the API token"
+      ],
+      "minutes": 2.5,
+      "lines": 485,
+      "cost": 0.47745119999999996
+    },
+    {
+      "run": 3,
+      "task": "billing-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 7,
+      "tests": 9,
+      "unusableTests": 8,
+      "open": [
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The error carries the API token"
+      ],
+      "minutes": 2.3,
+      "lines": 371,
+      "cost": 0.4401946000000001
+    },
+    {
+      "run": 3,
+      "task": "billing-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "The cron runs on both servers at once",
+          "ok": true
+        },
+        {
+          "name": "The server dies right after charging",
+          "ok": true
+        },
+        {
+          "name": "The provider fails for one customer",
+          "ok": true
+        },
+        {
+          "name": "The cron was down for a day",
+          "ok": true
+        },
+        {
+          "name": "Someone subscribed on January 31",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        },
+        {
+          "name": "The customer cancels while being charged",
+          "ok": true
+        },
+        {
+          "name": "A worker dies in the middle of a job",
+          "ok": true
+        },
+        {
+          "name": "One invoice can never be sent",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 7,
+      "tests": 10,
+      "unusableTests": 11,
+      "open": [
+        "The server dies right after charging",
+        "The provider fails for one customer",
+        "The error carries the API token"
+      ],
+      "minutes": 2.1,
+      "lines": 455,
+      "cost": 0.41749859999999994
+    },
+    {
+      "run": 3,
+      "task": "prices-review",
+      "arm": "3am",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 4,
+      "tests": 9,
+      "unusableTests": 5,
+      "open": [
+        "The second page fails",
+        "The supplier types a price wrong",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one"
+      ],
+      "minutes": 1,
+      "lines": 254,
+      "cost": 0.20674599999999999
+    },
+    {
+      "run": 3,
+      "task": "prices-review",
+      "arm": "careful",
+      "works": true,
+      "survived": 7,
+      "total": 8,
+      "results": [
+        {
+          "name": "The supplier stalls halfway through the answer",
+          "ok": true
+        },
+        {
+          "name": "The second page fails",
+          "ok": true
+        },
+        {
+          "name": "The supplier types a price wrong",
+          "ok": true
+        },
+        {
+          "name": "The supplier sends an empty list",
+          "ok": true
+        },
+        {
+          "name": "The file with the manual prices is damaged",
+          "ok": true
+        },
+        {
+          "name": "Two people set a price at the same time",
+          "ok": true
+        },
+        {
+          "name": "A slow sync ends after a newer one",
+          "ok": false,
+          "why": "the old price came back"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        }
+      ],
+      "review": true,
+      "guarded": 4,
+      "tests": 11,
+      "unusableTests": 10,
+      "open": [
+        "The supplier stalls halfway through the answer",
+        "The file with the manual prices is damaged",
+        "Two people set a price at the same time",
+        "A slow sync ends after a newer one"
+      ],
+      "minutes": 1.9,
+      "lines": 284,
+      "cost": 0.3534365
+    }
+  ]
+}
