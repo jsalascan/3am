@@ -4,7 +4,7 @@ import { createCheckout as solid } from '../benchmark/tasks/double-charge/solid.
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-for (const [name, createCheckout] of [['Without 3am', fragile], ['With 3am', solid]]) {
+for (const [name, createCheckout] of [['Before /3am', fragile], ['After /3am', solid]]) {
   const order = { id: 'o1', amount: 42, status: 'pending' };
   const charges = new Map();
   const { pay } = createCheckout({

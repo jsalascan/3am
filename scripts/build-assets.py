@@ -90,9 +90,9 @@ def demo(w=1200, h=310, size=266):
            '@keyframes s{0%,25%,37%,100%{transform:none}26%,29%,32%,35%{transform:translateX(-7px) rotate(-.8deg)}27.5%,30.5%,33.5%{transform:translateX(7px) rotate(.8deg)}}')
     big = lambda s, x, cls='': text(s, x, h + size * .1, size, '#071826', BLACK, track=-size * .035, attrs=f'class="{cls}"' if cls else '')[0]
     o = f'<rect width="{w // 2}" height="{h}" fill="#ff6b5e"/><rect x="{w // 2}" width="{w // 2}" height="{h}" fill="#1fdcf0"/>'
-    o += text('Two clicks without 3am', 36, 72, 42, '#071826', BLACK, track=-.8)[0] + text('Two clicks with 3am', 636, 72, 42, '#071826', BLACK, track=-.8)[0]
+    o += text('Two clicks before /3am', 36, 72, 42, '#071826', BLACK, track=-.8)[0] + text('Two clicks after /3am', 636, 72, 42, '#071826', BLACK, track=-.8)[0]
     o += f'<g class="s">{big("€42", 24, "a")}{big("€84", 24, "b")}</g>' + big('€42', 624)
-    return svg(w, h, 'A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.', css, o)
+    return svg(w, h, 'A customer clicks Pay twice on a 42 euro order. Before /3am they pay 84 euros. After /3am they pay 42.', css, o)
 
 
 ROOT.mkdir(exist_ok=True)
@@ -102,7 +102,7 @@ def save(name, content):
     (ROOT / name).write_bytes(content.encode('utf-8'))
 
 
-SECTIONS = [('install', 'Install', .62), ('questions', 'Eight questions', .35), ('drill', 'The drill', .8), ('benchmark', 'Benchmark', .5), ('incidents', 'Your worst night', .7)]
+SECTIONS = [('drill', 'The drill', .8), ('install', 'Install', .62), ('questions', 'Eight questions', .35), ('benchmark', 'Benchmark', .5), ('incidents', 'Your worst night', .7)]
 for name, t in THEMES.items():
     for slug, title, broken in SECTIONS:
         save(f'section-{slug}-{name}.svg', section(title, t, broken))

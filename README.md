@@ -1,12 +1,12 @@
 <img src="assets/banner.svg" width="100%" alt="3am. Your AI isn’t on call. You are.">
 
-[Install](#install) · [Benchmark](#benchmark) · [Send your incident](https://github.com/jsalascan/3am/issues/new?template=incident.yml)
+[The drill](#drill) · [Install](#install) · [Benchmark](#benchmark) · [Send your incident](https://github.com/jsalascan/3am/issues/new?template=incident.yml)
 
-**Your agent gets the happy path right. Then a customer double-clicks, an API hangs, a deploy dies halfway, and your phone rings.** 3am makes the agent think about those nights while it writes, and adds a command that causes them on purpose before you merge.
+**Type `/3am` and your agent breaks your code before production does.** It clicks Pay twice, hangs the API, kills the process halfway and sends the webhook again. Then it shows you which ones would have woken you up, with a test for each.
 
-<img src="assets/demo.svg" width="100%" alt="A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.">
+<img src="assets/demo.svg" width="100%" alt="A customer clicks Pay twice on a 42 euro order. Before /3am they pay 84 euros. After /3am they pay 42.">
 
-The difference is one line. Both versions are written by hand to show the failure: clone the repo and run `npm run demo` to see it happen.
+The difference is one line. Both sides are written by hand to show the failure: clone the repo and run `npm run demo` to see it happen.
 
 ```diff
   const { chargeId } = await gateway.charge({
@@ -14,6 +14,33 @@ The difference is one line. Both versions are written by hand to show the failur
 +   idempotencyKey: `order-${orderId}`,
   });
 ```
+
+<h3 id="drill">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/section-drill-light.svg">
+  <img src="assets/section-drill-dark.svg" width="100%" alt="The drill">
+</picture>
+</h3>
+
+Type `/3am` before you merge. The agent goes through your diff looking for the places where it pays, saves, sends or waits. For each failure that could really happen there, it writes a small test that causes it, and runs it.
+
+This is what it said about [a fragile checkout](benchmark/tasks/double-charge/fragile.mjs), with Claude Sonnet:
+
+```text
+PAGED   checkout.mjs:6  double click charges the card twice
+PAGED   checkout.mjs:7  order update fails after the charge; the retry charges again
+PAGED   checkout.mjs:6  gateway charges but the reply is lost; the retry charges again
+PAGED   checkout.mjs:7  reply with no chargeId (e.g. a decline) still marks the order paid
+PAGED   checkout.mjs:6  gateway never answers; pay() is still waiting after 10 minutes
+
+5 of 5 would have woken you up.
+```
+
+- **`PAGED`** means a test made it happen. It is not an opinion about your code.
+- **`ASLEEP`** means it tried and your code held.
+- **`UNTESTED`** means it could not run that case, and it says why.
+
+Ask it to fix what it found and it runs the same tests again. They stay in your project, so the failure cannot come back unnoticed.
 
 <h3 id="install">
 <picture>
@@ -35,6 +62,8 @@ The difference is one line. Both versions are written by hand to show the failur
 npx skills add jsalascan/3am
 ```
 
+No dependencies, no account, nothing running in the background. It is [one Markdown file](skills/3am/SKILL.md).
+
 **Anything else:** paste [`3am.md`](3am.md) into your `AGENTS.md` or rules file. You get the rules without the command. This is also the way to have them on all the time.
 
 <h3 id="questions">
@@ -44,7 +73,7 @@ npx skills add jsalascan/3am
 </picture>
 </h3>
 
-Most code needs none of these. The agent only handles the ones that apply.
+The drill starts from these, and the agent also asks them while it writes. Most code needs none. It only handles the ones that apply.
 
 | The question | The night it saves you |
 | --- | --- |
@@ -58,27 +87,6 @@ Most code needs none of these. The agent only handles the ones that apply.
 | How do I undo it? | You can't |
 
 It also knows when to stop: no circuit breaker for a pure function, no new dependency you didn't ask for, no swallowed errors. The full prompt is [one short file](skills/3am/SKILL.md).
-
-<h3 id="drill">
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/section-drill-light.svg">
-  <img src="assets/section-drill-dark.svg" width="100%" alt="The drill">
-</picture>
-</h3>
-
-Type `/3am` before you merge. The agent looks for what could go wrong in your diff, writes a small test that causes it, and runs it. It only reports what it ran, and you keep the tests.
-
-This is what it said about [a fragile checkout](benchmark/tasks/double-charge/fragile.mjs), run with Claude Sonnet:
-
-```text
-PAGED   checkout.mjs:6  double click charges the card twice
-PAGED   checkout.mjs:7  order update fails after the charge; the retry charges again
-PAGED   checkout.mjs:6  gateway charges but the reply is lost; the retry charges again
-PAGED   checkout.mjs:7  reply with no chargeId (e.g. a decline) still marks the order paid
-PAGED   checkout.mjs:6  gateway never answers; pay() is still waiting after 10 minutes
-
-5 of 5 would have woken you up.
-```
 
 <h3 id="benchmark">
 <picture>
