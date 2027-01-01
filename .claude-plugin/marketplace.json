@@ -1,5 +1,6 @@
 {
   "name": "3am",
+  "description": "A skill that makes your AI write code as if it were on call, and a drill that breaks it before production does.",
   "owner": { "name": "Jose Salas", "url": "https://github.com/jsalascan" },
   "plugins": [
     { "name": "3am", "source": "./", "description": "Makes your AI write code as if it were on call." }

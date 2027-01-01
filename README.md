@@ -1,19 +1,12 @@
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg">
-  <img src="assets/banner-dark.svg" width="100%" alt="3am. Your AI isn’t on call. You are. A skill that makes your agent write code as if it had to answer the phone.">
-</picture>
+<img src="assets/banner.svg" width="100%" alt="3am. Your AI isn’t on call. You are.">
 
-<p>
-  <a href="#install"><img src="assets/button-install.svg" height="40" alt="Install"></a>
-  <a href="#benchmark"><img src="assets/button-benchmark.svg" height="40" alt="Benchmark"></a>
-  <a href="https://github.com/jsalascan/3am/issues/new?template=incident.yml"><img src="assets/button-incident.svg" height="40" alt="Send your incident"></a>
-</p>
+[Install](#install) · [Benchmark](#benchmark) · [Send your incident](https://github.com/jsalascan/3am/issues/new?template=incident.yml)
 
 **Your agent gets the happy path right. Then a customer double-clicks, an API hangs, a deploy dies halfway, and your phone rings.** 3am makes the agent think about those nights while it writes, and adds a command that causes them on purpose before you merge.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/demo-light.svg">
-  <img src="assets/demo-dark.svg" width="100%" alt="Click, click. Without 3am the same order is charged twice, 42 plus 42 euros. With 3am it is charged once.">
+  <img src="assets/demo-dark.svg" width="100%" alt="A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.">
 </picture>
 
 The difference is one line. Both versions are written by hand to show the failure: clone the repo and run `npm run demo` to see it happen.
