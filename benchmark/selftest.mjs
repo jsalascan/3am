@@ -11,17 +11,9 @@ if (rules !== read('../3am.md').trim()) { console.error('3am.md does not match t
 
 let bad = false;
 const totals = { fragile: [0, 0], solid: [0, 0] };
-for (const kind of ['fragile', 'solid']) {
-  console.log(`\n=== ${kind} ===`);
-  for (const r of await Promise.all(tasks.map((task) => score(task, entry(task, kind))))) {
-    print(r);
-    totals[kind][0] += r.survived; totals[kind][1] += r.total;
-    if (!r.works || (kind === 'solid' ? r.survived !== r.total : r.survived === r.total)) bad = true;
-  }
-}
 // Each mutant must work and bring back its own failure, or it would measure nothing.
 let mutantCount = 0;
-await Promise.all(tasks.filter(isReview).map(async (task) => {
+const mutantsDone = Promise.all(tasks.filter(isReview).map(async (task) => {
   const { mutants } = await import(`./tasks/${task}/mutants.mjs`);
   const { incidents } = await import(`./tasks/${task}/check.mjs`);
   for (const name of Object.keys(incidents)) {
@@ -36,5 +28,15 @@ await Promise.all(tasks.filter(isReview).map(async (task) => {
   }
 }));
 
+const scores = Object.fromEntries(['fragile', 'solid'].map((kind) => [kind, Promise.all(tasks.map((task) => score(task, entry(task, kind))))]));
+for (const kind of ['fragile', 'solid']) {
+  console.log(`\n=== ${kind} ===`);
+  for (const r of await scores[kind]) {
+    print(r);
+    totals[kind][0] += r.survived; totals[kind][1] += r.total;
+    if (!r.works || (kind === 'solid' ? r.survived !== r.total : r.survived === r.total)) bad = true;
+  }
+}
+await mutantsDone;
 console.log(`\n${mutantCount} mutants   fragile ${totals.fragile.join('/')}   solid ${totals.solid.join('/')}`);
 if (bad) { console.error('The benchmark does not separate fragile from solid code.'); process.exit(1); }
