@@ -1,7 +1,7 @@
 {
   "name": "3am",
   "version": "0.1.0",
-  "description": "Makes your AI write code as if it were on call. Run /3am to break your diff before production does.",
+  "description": "Type /3am and your agent breaks your code before production does: it causes the failure, shows you, and leaves the test.",
   "author": { "name": "Jose Salas", "url": "https://github.com/jsalascan" },
   "homepage": "https://github.com/jsalascan/3am",
   "repository": "https://github.com/jsalascan/3am",

@@ -1,8 +1,8 @@
 {
   "name": "3am",
-  "description": "A skill that makes your AI write code as if it were on call, and a drill that breaks it before production does.",
+  "description": "Type /3am and your agent breaks your code before production does: it causes the failure, shows you, and leaves the test.",
   "owner": { "name": "Jose Salas", "url": "https://github.com/jsalascan" },
   "plugins": [
-    { "name": "3am", "source": "./", "description": "Makes your AI write code as if it were on call." }
+    { "name": "3am", "source": "./", "description": "Type /3am and your agent breaks your code before production does: it causes the failure, shows you, and leaves the test." }
   ]
 }
