@@ -1,11 +1,16 @@
 // Scores one solution: node benchmark/score.mjs <task> <file>
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 export const tasks = readdirSync(here('./tasks')).sort();
+// Some tasks ask for one new file. The review tasks start from a whole project with failures in it.
+export const isReview = (task) => existsSync(here(`./tasks/${task}/project`));
+export const entry = (task, kind) => here(isReview(task)
+  ? `./tasks/${task}/${kind === 'solid' ? 'solid' : 'project'}/src/index.mjs`
+  : `./tasks/${task}/${kind}.mjs`);
 
 function check(task, file, name) {
   return new Promise((ok) => {

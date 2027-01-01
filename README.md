@@ -87,9 +87,9 @@ PAGED   checkout.mjs:6  gateway never answers; pay() is still waiting after 10 m
 </picture>
 </h3>
 
-Five everyday tasks and 18 incidents. The prompts never mention what will go wrong. The checks run the code for real: they kill the process in the middle of a save, hang the API and drop replies.
+Seven tasks and 39 incidents. The prompts never mention what will go wrong. The checks run the code for real: they kill the process in the middle of a save, hang the API and drop replies.
 
-| Task | What happens to it |
+| Write this | What happens to it |
 | --- | --- |
 | [Checkout](benchmark/tasks/double-charge) | Double click, two servers, lost reply, declined card |
 | [Currency converter](benchmark/tasks/hung-api) | The API hangs, stalls, forgets the currency, answers 503 |
@@ -97,7 +97,22 @@ Five everyday tasks and 18 incidents. The prompts never mention what will go wro
 | [Nightly import](benchmark/tasks/silent-import) | Bad order, broken amount, useless logs, leaked token |
 | [Settings file](benchmark/tasks/torn-settings) | 20 saves at once, killed while saving, damaged file |
 
-**No AI results are published yet.** What is verified so far is the benchmark itself: a fragile solution written by hand survives 1 of 18, and a solid one survives 18 of 18. CI checks that on every push.
+| Review this project | What is already wrong with it |
+| --- | --- |
+| [Shop](benchmark/tasks/shop-review) | 11 failures: the last unit sold twice, webhooks out of order, a paid order cancelled by the cron |
+| [Billing](benchmark/tasks/billing-review) | 10 failures: the cron on two servers, January 31, a customer who cancels while being charged |
+
+**Claude Sonnet does not need this skill to pass.** Writing new code, on January 1, 2027, with 3 runs per task:
+
+| Setup | Incidents survived | Lines on average |
+| --- | --- | --- |
+| No instructions | 54 of 54 | 59 |
+| One sentence asking for production-ready code | 54 of 54 | 78 |
+| 3am | 54 of 54 | 68 |
+
+These scores include [a correction to one unfair check](benchmark/results/2027-01-01T12-23-02-252Z-sonnet/NOTE.md). The review tasks have a single run so far, too few for a table, and all three setups found and fixed everything there too. The code is in [`benchmark/results`](benchmark/results).
+
+The benchmark itself is checked on every push: the fragile code survives 1 of 39 incidents, and a solid version survives all 39.
 
 To measure your model, with Claude Code signed in and Node 22.13 or newer:
 
@@ -105,7 +120,7 @@ To measure your model, with Claude Code signed in and Node 22.13 or newer:
 npm run bench -- --model sonnet --runs 3
 ```
 
-It compares three setups: no instructions, one sentence asking for production-ready code, and 3am. If that sentence does just as well, you don't need this skill, and the table will say so. It runs 45 sessions on your own plan, and it runs code written by the model on your machine, so use a container if that worries you.
+It runs 63 sessions on your own plan, and it runs code written by the model on your machine, so use a container if that worries you. Add `--task shop-review` to try just one.
 
 <h3 id="incidents">
 <picture>

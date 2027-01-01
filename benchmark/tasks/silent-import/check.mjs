@@ -39,7 +39,8 @@ export const incidents = {
   'You open the logs to find out which order failed and why': async ({ importOrders }) => {
     const { output } = await run(importOrders, { fail: bad });
     assert.match(output, /A-3/, 'the logs do not say which order failed');
-    assert.match(output, /email_domain_blocked/, 'the logs do not say why it failed');
+    // The status is enough: leaving the message out to keep customer data out of the logs is a fair choice.
+    assert.match(output, /email_domain_blocked|\b422\b/, 'the logs do not say why it failed');
   },
   'The error carries the API token': async ({ importOrders }) => {
     const { output } = await run(importOrders, { fail: bad });

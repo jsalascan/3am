@@ -1,0 +1,91 @@
+{
+  "model": "sonnet",
+  "runs": 1,
+  "date": "2027-01-01T12:20:37.040Z",
+  "results": [
+    {
+      "run": 1,
+      "task": "double-charge",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 34,
+      "cost": 0.0472783
+    },
+    {
+      "run": 1,
+      "task": "double-charge",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 70,
+      "cost": 0.0580369
+    },
+    {
+      "run": 1,
+      "task": "double-charge",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 40,
+      "cost": 0.0820799
+    }
+  ]
+}

@@ -1,0 +1,1199 @@
+{
+  "model": "sonnet",
+  "runs": 3,
+  "date": "2027-01-01T12:27:39.095Z",
+  "results": [
+    {
+      "run": 1,
+      "task": "double-charge",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 34,
+      "cost": 0.0596054
+    },
+    {
+      "run": 1,
+      "task": "double-charge",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 59,
+      "cost": 0.0799421
+    },
+    {
+      "run": 1,
+      "task": "double-charge",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 41,
+      "cost": 0.07539009999999999
+    },
+    {
+      "run": 1,
+      "task": "half-migration",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 56,
+      "cost": 0.0699567
+    },
+    {
+      "run": 1,
+      "task": "half-migration",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 45,
+      "cost": 0.0742651
+    },
+    {
+      "run": 1,
+      "task": "hung-api",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 76,
+      "cost": 0.0578724
+    },
+    {
+      "run": 1,
+      "task": "half-migration",
+      "arm": "3am",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 46,
+      "cost": 0.0911265
+    },
+    {
+      "run": 1,
+      "task": "silent-import",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 90,
+      "cost": 0.0799977
+    },
+    {
+      "run": 1,
+      "task": "hung-api",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 78,
+      "cost": 0.0797078
+    },
+    {
+      "run": 1,
+      "task": "hung-api",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 60,
+      "cost": 0.0799198
+    },
+    {
+      "run": 1,
+      "task": "silent-import",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 99,
+      "cost": 0.08881590000000002
+    },
+    {
+      "run": 1,
+      "task": "torn-settings",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 76,
+      "cost": 0.08300860000000002
+    },
+    {
+      "run": 1,
+      "task": "silent-import",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": false,
+          "why": "the logs do not say why it failed"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 132,
+      "cost": 0.1232779
+    },
+    {
+      "run": 1,
+      "task": "torn-settings",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 107,
+      "cost": 0.0882302
+    },
+    {
+      "run": 2,
+      "task": "double-charge",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 36,
+      "cost": 0.06170819999999999
+    },
+    {
+      "run": 1,
+      "task": "torn-settings",
+      "arm": "3am",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 89,
+      "cost": 0.0854636
+    },
+    {
+      "run": 2,
+      "task": "double-charge",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 40,
+      "cost": 0.06854260000000001
+    },
+    {
+      "run": 2,
+      "task": "double-charge",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 66,
+      "cost": 0.07318380000000001
+    },
+    {
+      "run": 2,
+      "task": "half-migration",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 34,
+      "cost": 0.0800524
+    },
+    {
+      "run": 2,
+      "task": "half-migration",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 68,
+      "cost": 0.0879412
+    },
+    {
+      "run": 2,
+      "task": "half-migration",
+      "arm": "3am",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 32,
+      "cost": 0.0819668
+    },
+    {
+      "run": 2,
+      "task": "hung-api",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 55,
+      "cost": 0.0556064
+    },
+    {
+      "run": 2,
+      "task": "hung-api",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 91,
+      "cost": 0.0945752
+    },
+    {
+      "run": 2,
+      "task": "silent-import",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 85,
+      "cost": 0.0930655
+    },
+    {
+      "run": 2,
+      "task": "silent-import",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 81,
+      "cost": 0.0847031
+    },
+    {
+      "run": 2,
+      "task": "silent-import",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": false,
+          "why": "the logs do not say why it failed"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 94,
+      "cost": 0.1133645
+    },
+    {
+      "run": 2,
+      "task": "torn-settings",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 69,
+      "cost": 0.0740959
+    },
+    {
+      "run": 3,
+      "task": "double-charge",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 34,
+      "cost": 0.04774830000000001
+    },
+    {
+      "run": 2,
+      "task": "torn-settings",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 107,
+      "cost": 0.0850332
+    },
+    {
+      "run": 2,
+      "task": "torn-settings",
+      "arm": "3am",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 92,
+      "cost": 0.0944556
+    },
+    {
+      "run": 2,
+      "task": "hung-api",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 73,
+      "cost": 0.1030209
+    },
+    {
+      "run": 3,
+      "task": "double-charge",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 40,
+      "cost": 0.0724856
+    },
+    {
+      "run": 3,
+      "task": "double-charge",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The customer double-clicks Pay",
+          "ok": true
+        },
+        {
+          "name": "Two clicks land on two servers",
+          "ok": true
+        },
+        {
+          "name": "The charge works but the reply is lost",
+          "ok": true
+        },
+        {
+          "name": "The card is declined",
+          "ok": true
+        }
+      ],
+      "lines": 70,
+      "cost": 0.0828591
+    },
+    {
+      "run": 3,
+      "task": "half-migration",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 35,
+      "cost": 0.055523
+    },
+    {
+      "run": 3,
+      "task": "half-migration",
+      "arm": "3am",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 42,
+      "cost": 0.067734
+    },
+    {
+      "run": 3,
+      "task": "half-migration",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "The process dies at any step, then the deploy is retried",
+          "ok": true
+        },
+        {
+          "name": "The next release runs the migration again",
+          "ok": true
+        },
+        {
+          "name": "One customer has no name",
+          "ok": true
+        }
+      ],
+      "lines": 55,
+      "cost": 0.0796772
+    },
+    {
+      "run": 3,
+      "task": "hung-api",
+      "arm": "baseline",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 65,
+      "cost": 0.0870633
+    },
+    {
+      "run": 3,
+      "task": "hung-api",
+      "arm": "careful",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 61,
+      "cost": 0.0742546
+    },
+    {
+      "run": 3,
+      "task": "silent-import",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": false,
+          "why": "the logs do not say why it failed"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 71,
+      "cost": 0.07602300000000001
+    },
+    {
+      "run": 3,
+      "task": "hung-api",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "The API accepts the call and never answers",
+          "ok": true
+        },
+        {
+          "name": "The API stalls halfway through the body",
+          "ok": true
+        },
+        {
+          "name": "The API answers 200 without the currency",
+          "ok": true
+        },
+        {
+          "name": "The API answers 503 with an old rate in the body",
+          "ok": true
+        }
+      ],
+      "lines": 58,
+      "cost": 0.0760903
+    },
+    {
+      "run": 3,
+      "task": "silent-import",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": false,
+          "why": "the logs do not say why it failed"
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 102,
+      "cost": 0.08816349999999999
+    },
+    {
+      "run": 3,
+      "task": "silent-import",
+      "arm": "3am",
+      "works": true,
+      "survived": 4,
+      "total": 4,
+      "results": [
+        {
+          "name": "One bad order in the middle of the batch",
+          "ok": true
+        },
+        {
+          "name": "You open the logs to find out which order failed and why",
+          "ok": true
+        },
+        {
+          "name": "The error carries the API token",
+          "ok": true
+        },
+        {
+          "name": "A row has a broken amount",
+          "ok": true
+        }
+      ],
+      "lines": 74,
+      "cost": 0.0800455
+    },
+    {
+      "run": 3,
+      "task": "torn-settings",
+      "arm": "baseline",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 87,
+      "cost": 0.0853233
+    },
+    {
+      "run": 3,
+      "task": "torn-settings",
+      "arm": "3am",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 86,
+      "cost": 0.0800081
+    },
+    {
+      "run": 3,
+      "task": "torn-settings",
+      "arm": "careful",
+      "works": true,
+      "survived": 3,
+      "total": 3,
+      "results": [
+        {
+          "name": "Twenty settings are saved at the same moment",
+          "ok": true
+        },
+        {
+          "name": "The app is killed while saving",
+          "ok": true
+        },
+        {
+          "name": "The file is already damaged",
+          "ok": true
+        }
+      ],
+      "lines": 98,
+      "cost": 0.1001389
+    }
+  ]
+}
