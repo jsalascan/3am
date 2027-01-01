@@ -1,0 +1,7 @@
+{
+  "name": "3am",
+  "owner": { "name": "Jose Salas", "url": "https://github.com/jsalascan" },
+  "plugins": [
+    { "name": "3am", "source": "./", "description": "Makes your AI write code as if it were on call." }
+  ]
+}

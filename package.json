@@ -1,0 +1,15 @@
+{
+  "name": "3am-skill",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An agent skill that makes your AI write code as if it were on call.",
+  "type": "module",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/jsalascan/3am.git" },
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --no-warnings benchmark/selftest.mjs",
+    "demo": "node demo/double-click.mjs",
+    "bench": "node benchmark/run.mjs"
+  }
+}

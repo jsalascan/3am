@@ -1,0 +1,10 @@
+{
+  "name": "3am",
+  "version": "0.1.0",
+  "description": "Makes your AI write code as if it were on call. Run /3am to break your diff before production does.",
+  "author": { "name": "Jose Salas", "url": "https://github.com/jsalascan" },
+  "homepage": "https://github.com/jsalascan/3am",
+  "repository": "https://github.com/jsalascan/3am",
+  "license": "MIT",
+  "keywords": ["production", "reliability", "on-call", "idempotency", "testing"]
+}

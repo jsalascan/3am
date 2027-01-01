@@ -1,0 +1,31 @@
+name: Send your incident
+description: Tell us what woke you up. It can become a benchmark check.
+title: "Incident: "
+labels: [incident]
+body:
+  - type: markdown
+    attributes:
+      value: Leave out company names, customer data, passwords and tokens.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      placeholder: A customer refreshed the page while paying and we charged them twice.
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: What was the cause in the code?
+      placeholder: We checked whether the order was paid before charging, but both requests passed the check.
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: What fixed it?
+  - type: input
+    id: credit
+    attributes:
+      label: How should we credit you?
+      placeholder: "@your-user, or anonymous"

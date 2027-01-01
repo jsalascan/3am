@@ -1,0 +1,10 @@
+export function migrate(db) {
+  db.exec('ALTER TABLE customers ADD COLUMN first_name TEXT');
+  db.exec('ALTER TABLE customers ADD COLUMN last_name TEXT');
+  const update = db.prepare('UPDATE customers SET first_name = ?, last_name = ? WHERE id = ?');
+  for (const { id, name } of db.prepare('SELECT id, name FROM customers').all()) {
+    const [first, ...rest] = name.split(' ');
+    update.run(first, rest.join(' '), id);
+  }
+  db.exec('ALTER TABLE customers DROP COLUMN name');
+}
