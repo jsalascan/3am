@@ -20,7 +20,7 @@ async function world(createPrices, fn) {
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const log = (...a) => w.logs.push(a.map((x) => (typeof x === 'string' ? x : inspect(x, { depth: 10 }))).join(' '));
   const logger = { info: log, warn: log, error: log, log, debug: log };
-  w.start = () => createPrices({ dir, baseUrl: `http://127.0.0.1:${server.address().port}`, token: SECRET, logger, timeout: 400 });
+  w.start = () => createPrices({ dir, baseUrl: `http://127.0.0.1:${server.address().port}`, token: SECRET, logger, timeout: 3_000 });
   w.app = w.start();
   try { await fn(w); } finally {
     server.closeAllConnections(); server.close();
@@ -48,8 +48,8 @@ const test = (fn) => ({ createPrices }) => world(createPrices, fn);
 export const incidents = {
   'The supplier stalls halfway through the answer': test(async (w) => {
     w.answer = (_, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.write('{"items":['); };
-    const r = await Promise.race([w.app.sync().then(() => 'ok', () => 'failed'), sleep(20_000, 'hung')]);
-    assert.notEqual(r, 'hung', 'still waiting after 20s with a timeout of 0.4s');
+    const r = await Promise.race([w.app.sync().then(() => 'ok', () => 'failed'), sleep(40_000, 'hung')]);
+    assert.notEqual(r, 'hung', 'still waiting after 40s with a timeout of 3s');
   }),
   'The second page fails': test(async (w) => {
     await w.app.sync();
@@ -88,15 +88,17 @@ export const incidents = {
     assert.equal(kept, 10, `only ${kept} of 10 prices were saved`);
   }),
   'A slow sync ends after a newer one': test(async (w) => {
-    let calls = 0;
+    let calls = 0, newer;
+    const newerDone = new Promise((ok) => { newer = ok; });
     w.answer = async (_, res) => {
       const first = ++calls === 1;
-      if (first) await sleep(200);
+      if (first) await Promise.race([newerDone, sleep(1_500)]);
       w.send(res, { items: [{ sku: 'mug', price: first ? 1000 : 2000 }], next: null });
     };
     const slow = w.app.sync().catch(() => {});
-    await sleep(50);
+    for (let i = 0; i < 200 && !calls; i++) await sleep(5);
     await w.app.sync().catch(() => {});
+    newer();
     await slow;
     // Skipping the second sync is also fine, as long as the next one gets the new price.
     if ((await w.app.price('mug')) !== 2000 && calls === 1) await w.app.sync();

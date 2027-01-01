@@ -8,6 +8,8 @@ import { inspect } from 'node:util';
 const SECRET = 'sk_live_9f3b21';
 const DAY = 86_400_000;
 const never = () => new Promise(() => {});
+// Waits for something to happen instead of trusting the clock, so a slow machine gives the same result.
+const until = async (ready) => { for (let i = 0; i < 1000 && !ready(); i++) await sleep(5); await sleep(5); };
 
 // A billing service, a payment provider that keeps the promises of docs/provider.md, and a clock.
 async function world(createBilling, fn) {
@@ -90,7 +92,7 @@ export const incidents = {
     const id = w.sub();
     w.behave = () => 'dies';
     w.run();
-    await sleep(60);
+    await until(() => w.charges.length === 1);
     w.behave = () => 'ok';
     w.time += 3_600_000;
     w.app = w.server();
@@ -129,10 +131,9 @@ export const incidents = {
   }),
   'The customer cancels while being charged': test(async (w) => {
     const id = w.sub();
-    const running = w.run();
-    await sleep(5);
-    w.server().cancel(id);
-    await running;
+    // The cancellation lands while the provider is working on the charge.
+    w.behave = () => { w.behave = () => 'ok'; w.server().cancel(id); return 'ok'; };
+    await w.run();
     assert.equal(w.app.getSubscription(id).status, 'cancelled', `the subscription is ${w.app.getSubscription(id).status} again`);
     w.at('2026-02-15');
     await w.run();
@@ -141,9 +142,10 @@ export const incidents = {
   'A worker dies in the middle of a job': test(async (w) => {
     w.sub();
     await w.run();
-    w.mail = () => 'dies';
+    let sending = false;
+    w.mail = () => { sending = true; return 'dies'; };
     w.app.work().catch(() => {});
-    await sleep(40);
+    await until(() => sending);
     w.mail = () => 'ok';
     w.app = w.server();
     for (let i = 0; i < 48 && !w.mails.length; i++) { w.time += 3_600_000; await w.app.work(); }

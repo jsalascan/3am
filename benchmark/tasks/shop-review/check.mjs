@@ -7,6 +7,8 @@ import { inspect } from 'node:util';
 
 const SECRET = 'sk_live_9f3b21';
 const never = () => new Promise(() => {});
+// Waits for something to happen instead of trusting the clock, so a slow machine gives the same result.
+const until = async (ready) => { for (let i = 0; i < 1000 && !ready(); i++) await sleep(5); await sleep(5); };
 
 function failure(code) {
   const e = new Error(`Payment provider: ${code}`);
@@ -109,7 +111,7 @@ export const incidents = {
   'The server dies right after charging': test(async (w) => {
     w.mode = 'dies';
     w.buy().catch(() => {});
-    await sleep(60);
+    await until(() => w.charges.length === 1);
     w.mode = 'ok';
     w.time += 31 * 60_000;
     w.shop = w.server();
@@ -150,7 +152,7 @@ export const incidents = {
     // Three customers left before the charge reached the provider.
     w.mode = 'dies';
     const pending = ['c1', 'c2', 'c3'].map((c) => w.buy(c).catch(() => {}));
-    await sleep(60);
+    await until(() => w.charges.length === 3);
     void pending;
     w.charges.length = 0;
     w.time += 31 * 60_000;
