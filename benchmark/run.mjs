@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { guard } from './guard.mjs';
 import { isReview, score, tasks, print } from './score.mjs';
 
 const { values: o } = parseArgs({ options: {
@@ -27,6 +28,8 @@ const arms = {
   careful: 'Write robust, production-ready code and handle errors and edge cases.',
   '3am': skill,
 };
+// The drill leaves tests, so its rival is asked for them too.
+const withTests = `${arms.careful} For every problem you fix, leave a test that fails without the fix.`;
 
 // Without these, a run started from inside Claude Code would look like a nested session.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CLAUDECODE' && k !== 'CLAUDE_CODE_ENTRYPOINT'));
@@ -78,7 +81,7 @@ async function worker() {
     }
     // In a review, 3am is asked for its drill. The others get the same request without that word.
     const prompt = review && job.arm === '3am' ? 'drill.md' : 'prompt.md';
-    const answer = await ask(readFileSync(here(`./tasks/${job.task}/${prompt}`), 'utf8'), arms[job.arm], cwd);
+    const answer = await ask(readFileSync(here(`./tasks/${job.task}/${prompt}`), 'utf8'), review && job.arm === 'careful' ? withTests : arms[job.arm], cwd);
     // A session that could not run is not a bad solution: stop instead of counting it.
     if (answer.error) { failure = answer.error; return; }
     const file = join(cwd, review ? 'src/index.mjs' : 'solution.mjs');
@@ -86,23 +89,30 @@ async function worker() {
     if (review) { git('add', '-A'); code = git('diff', '--cached'); }
     else if (existsSync(file)) code = readFileSync(file, 'utf8');
     const s = await score(job.task, file);
-    results.push({ ...job, ...s, review, minutes: Math.round(answer.duration_ms / 6000) / 10, lines: !code ? 0 : review ? code.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).length : code.trim().split('\n').length, cost: answer.total_cost_usd ?? null });
+    const g = review ? await guard(job.task, cwd) : null;
+    results.push({ ...job, ...s, review, ...(g && { guarded: g.guarded, tests: g.tests, unusableTests: g.unusable, open: g.results.filter((x) => !x.ok).map((x) => x.name) }), minutes: Math.round(answer.duration_ms / 6000) / 10, lines: !code ? 0 : review ? code.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).length : code.trim().split('\n').length, cost: answer.total_cost_usd ?? null });
     const dir = join(outDir, job.arm, job.task);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `run-${job.run}.${review ? 'patch' : 'mjs'}`), code || '// The agent did not write anything\n');
     if (review) writeFileSync(join(dir, `run-${job.run}.md`), `${answer.result}\n`);
     console.log(`\n[${job.arm}, run ${job.run}]`); print(s);
+    if (g) console.log(`  Its tests would catch ${g.guarded} of ${g.total} if they came back`);
   }
 }
 await Promise.all(Array.from({ length: parallel }, worker));
 if (failure) { console.error(`\nStopped, nothing to publish. Claude Code said: ${failure}`); process.exit(1); }
 
 const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] ?? 0), 0);
-const table = (kind) => ['| Setup | Incidents survived | Basic case works | Lines on average | Cost |', '| --- | --- | --- | --- | --- |', ...Object.keys(arms).map((arm) => {
-  const rows = results.filter((r) => r.arm === arm && r.review === kind);
-  const [s, t] = [sum(rows, 'survived'), sum(rows, 'total')];
-  return `| ${arm} | ${s} of ${t} (${Math.round((100 * s) / t)}%) | ${rows.filter((r) => r.works).length} of ${rows.length} | ${Math.round(sum(rows, 'lines') / rows.length)} | $${sum(rows, 'cost').toFixed(2)} |`;
-}), ''];
+const share = (rows, k) => { const [n, t] = [sum(rows, k), sum(rows, 'total')]; return `${n} of ${t} (${Math.round((100 * n) / t)}%)`; };
+const table = (kind) => {
+  const row = (cells) => `| ${cells.join(' | ')} |`;
+  const head = ['Setup', 'Incidents survived', ...(kind ? ['Would be caught by its tests'] : []), 'Basic case works', 'Lines on average', 'Cost'];
+  return [row(head), row(head.map(() => '---')), ...Object.keys(arms).map((arm) => {
+    const rows = results.filter((r) => r.arm === arm && r.review === kind);
+    return row([arm, share(rows, 'survived'), ...(kind ? [share(rows, 'guarded')] : []), `${rows.filter((r) => r.works).length} of ${rows.length}`,
+      Math.round(sum(rows, 'lines') / rows.length), `$${sum(rows, 'cost').toFixed(2)}`]);
+  }), ''];
+};
 const report = [`# ${o.model}, ${runs} run(s) per task`, ''];
 if (chosen.some((t) => !isReview(t))) report.push('## Writing new code', '', ...table(false));
 if (chosen.some(isReview)) report.push('## Reviewing a project', '', ...table(true));

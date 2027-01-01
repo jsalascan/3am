@@ -38,8 +38,13 @@ When you finish, add at most three lines: what could still wake someone up, and 
 Run this when the user types `/3am`, or asks what would break in production. The scope is the current diff, unless they name files.
 
 1. List each place where the change leaves the process or writes state.
-2. Pick the failures from the eight questions that could really happen there. Five at most, worst first.
-3. For each one, write a small test that causes the failure, then run it. Use local fakes. Never call real services, and never touch production data.
+2. Pick the failures from the eight questions that could really happen there, worst first. Five at most for a diff. If they ask for a whole project, all the real ones.
+3. Write one small test per failure, and run it before you touch the code. It must fail because of the failure, not because of the setup.
+   - Go through the public interface, so the test outlives a rewrite of the inside.
+   - Check what the customer or the database ends up with, not which functions were called.
+   - Use local fakes that keep every promise in the real service's docs. Otherwise the test will reject a correct fix.
+   - To fake a crash, make a call never return and start a second instance on the same data.
+   - Never call real services, and never touch production data.
 4. Report only what you ran:
 
    ```
@@ -48,6 +53,7 @@ Run this when the user types `/3am`, or asks what would break in production. The
    ```
 
    If you could not run a case, list it as `UNTESTED` and say why. Never report a guess as `PAGED`.
-5. Propose the smallest fix for each `PAGED` line. Apply it if the user asked you to fix things, then run the test again. Keep the tests.
+5. Propose the smallest fix for each `PAGED` line. Apply it if the user asked you to fix things, then run the tests again. Each one must go from failing to passing.
+6. Keep the tests with the project's own, where its test command finds them. They are what stops the failure from coming back.
 
 End with one line: how many would have woken them up.

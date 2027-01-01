@@ -12,7 +12,7 @@ export const entry = (task, kind) => here(isReview(task)
   ? `./tasks/${task}/${kind === 'solid' ? 'solid' : 'project'}/src/index.mjs`
   : `./tasks/${task}/${kind}.mjs`);
 
-function check(task, file, name) {
+export function check(task, file, name) {
   return new Promise((ok) => {
     // Generated code gets no environment variables, so it cannot read your keys from there.
     const child = fork(here('./incident.mjs'), [task, file, name], {
