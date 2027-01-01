@@ -1,7 +1,7 @@
 """Draws every SVG in assets/. Text becomes outlines, so it looks the same everywhere.
 
 pip install fonttools brotli uharfbuzz
-npm pack @fontsource/red-hat-display @fontsource/red-hat-mono   (unpack both in FONTS)
+npm pack @fontsource/red-hat-display   (unpack it in FONTS)
 FONTS=/path python3 scripts/build-assets.py
 """
 import glob, io, os, pathlib
@@ -11,8 +11,8 @@ from fontTools.ttLib import TTFont
 ROOT = pathlib.Path(__file__).parent.parent / 'assets'
 FONTS = os.environ['FONTS']
 THEMES = {
-    'dark': dict(ink='#eaf6fb', soft='#8aa6b8', off='#1b3549', wave='#1fdcf0', red='#ff6b5e'),
-    'light': dict(ink='#06202f', soft='#4a6676', off='#c6dbe2', wave='#0a8299', red='#d6382b'),
+    'dark': dict(ink='#eaf6fb', off='#1b3549', wave='#1fdcf0', red='#ff6b5e'),
+    'light': dict(ink='#06202f', off='#c6dbe2', wave='#0a8299', red='#d6382b'),
 }
 CALM = '@media (prefers-reduced-motion:reduce){*{animation:none!important}}'
 _cache = {}
@@ -48,7 +48,7 @@ def text(s, x, y, size, fill, name='red-hat-display-latin-800', track=0, anchor=
     return f'<path fill="{fill}" {attrs} d="{"".join(d)}"/>', width
 
 
-BODY, BLACK = 'red-hat-display-latin-500', 'red-hat-display-latin-900'
+BLACK = 'red-hat-display-latin-900'
 
 
 def svg(w, h, label, css, body):
@@ -82,33 +82,17 @@ def section(title, t, broken):
     return svg(1200, 92, title, css, head + bars)
 
 
-def demo(t):
-    """What the customer is charged, click by click. It plays once and stays."""
-    LEFT, MID, RIGHT = 0, 830, 1200
-    css = ''.join(f'.r{i}{{animation:f .01s {at}s backwards}}' for i, at in ((1, .8), (2, 1.3), (3, 2.4))) + '@keyframes f{from{opacity:0}}'
-    line = lambda y, k=2: f'<rect y="{y}" width="1200" height="{k}" fill="{t['ink'] if k > 2 else t['off']}"/>'
-    row = lambda y, cells, size, face: ''.join(text(s, x, y, size, c, face, anchor=a)[0] for s, x, c, a in cells)
-    b = row(40, [('Without 3am', MID, t['soft'], 'end'), ('With 3am', RIGHT, t['soft'], 'end')], 30, BODY) + line(66)
-    b += '<g class="r1">' + row(126, [('Click', LEFT, t['ink'], 'start'), ('€42.00', MID, t['ink'], 'end'), ('€42.00', RIGHT, t['ink'], 'end')], 42, BODY) + '</g>' + line(156)
-    b += '<g class="r2">' + row(216, [('Click again', LEFT, t['ink'], 'start'), ('€42.00', MID, t['red'], 'end'), ('same charge', RIGHT, t['soft'], 'end')], 42, BODY) + '</g>' + line(244, 5)
-    b += '<g class="r3">' + row(326, [('They pay', LEFT, t['ink'], 'start'), ('€84.00', MID, t['red'], 'end'), ('€42.00', RIGHT, t['ink'], 'end')], 64, BLACK) + '</g>'
-    return svg(1200, 350, 'A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.', css, b)
-
-
-def drill(t):
-    rows = [('PAGED', 'The customer double-clicks Pay', 'charged 2 times'),
-            ('PAGED', 'Two clicks land on two servers', 'charged 2 times'),
-            ('PAGED', 'The charge works but the reply is lost', 'charged 2 times'),
-            ('ASLEEP', 'The card is declined', 'order stays unpaid')]
-    css = ''.join(f'.l{i}{{animation:f .01s {.8 + i * .6:.1f}s backwards}}' for i in range(5)) + '@keyframes f{from{opacity:0}}'
-    b = text('/3am', 0, 40, 38, t['ink'], 'red-hat-mono-latin-700')[0]
-    for i, (k, what, why) in enumerate(rows):
-        y = 112 + i * 60
-        b += f'<rect y="{y - 41}" width="1200" height="2" fill="{t["off"]}"/>'
-        b += f'<g class="l{i}">' + text(k.capitalize(), 0, y, 30, t['red'] if k == 'PAGED' else t['wave'], BLACK)[0]
-        b += text(what, 140, y, 30, t['ink'], BODY)[0] + text(why, 1200, y, 30, t['soft'], BODY, anchor='end')[0] + '</g>'
-    b += f'<rect y="311" width="1200" height="5" fill="{t["ink"]}"/><g class="l4">{text("3 of 4 would have woken you up.", 0, 380, 46, t["ink"], BLACK, track=-.8)[0]}</g>'
-    return svg(1200, 400, 'Running /3am on a fragile checkout: three failures would have paged you, one would not.', css, b)
+def demo(w=1200, h=310, size=266):
+    """Two clicks on Pay, as one poster cut in half. The second click doubles only the left side."""
+    css = ('.a{opacity:0;animation:a 6s steps(1) infinite}.b{animation:b 6s steps(1) infinite}'
+           '.s{transform-box:fill-box;transform-origin:50% 100%;animation:s 6s linear infinite}'
+           '@keyframes a{0%{opacity:1}25%,100%{opacity:0}}@keyframes b{0%{opacity:0}25%,100%{opacity:1}}'
+           '@keyframes s{0%,25%,37%,100%{transform:none}26%,29%,32%,35%{transform:translateX(-7px) rotate(-.8deg)}27.5%,30.5%,33.5%{transform:translateX(7px) rotate(.8deg)}}')
+    big = lambda s, x, cls='': text(s, x, h + size * .1, size, '#071826', BLACK, track=-size * .035, attrs=f'class="{cls}"' if cls else '')[0]
+    o = f'<rect width="{w // 2}" height="{h}" fill="#ff6b5e"/><rect x="{w // 2}" width="{w // 2}" height="{h}" fill="#1fdcf0"/>'
+    o += text('Two clicks without 3am', 36, 72, 42, '#071826', BLACK, track=-.8)[0] + text('Two clicks with 3am', 636, 72, 42, '#071826', BLACK, track=-.8)[0]
+    o += f'<g class="s">{big("€42", 24, "a")}{big("€84", 24, "b")}</g>' + big('€42', 624)
+    return svg(w, h, 'A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.', css, o)
 
 
 ROOT.mkdir(exist_ok=True)
@@ -120,9 +104,8 @@ def save(name, content):
 
 SECTIONS = [('install', 'Install', .62), ('questions', 'Eight questions', .35), ('drill', 'The drill', .8), ('benchmark', 'Benchmark', .5), ('incidents', 'Your worst night', .7)]
 for name, t in THEMES.items():
-    save(f'demo-{name}.svg', demo(t))
-    save(f'drill-{name}.svg', drill(t))
     for slug, title, broken in SECTIONS:
         save(f'section-{slug}-{name}.svg', section(title, t, broken))
 save('banner.svg', banner())
+save('demo.svg', demo())
 save('social.svg', banner(1200, 600, 582, 92))

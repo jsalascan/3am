@@ -4,10 +4,7 @@
 
 **Your agent gets the happy path right. Then a customer double-clicks, an API hangs, a deploy dies halfway, and your phone rings.** 3am makes the agent think about those nights while it writes, and adds a command that causes them on purpose before you merge.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/demo-light.svg">
-  <img src="assets/demo-dark.svg" width="100%" alt="A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.">
-</picture>
+<img src="assets/demo.svg" width="100%" alt="A customer clicks Pay twice on a 42 euro order. Without 3am they pay 84 euros. With 3am they pay 42.">
 
 The difference is one line. Both versions are written by hand to show the failure: clone the repo and run `npm run demo` to see it happen.
 
@@ -71,10 +68,17 @@ It also knows when to stop: no circuit breaker for a pure function, no new depen
 
 Type `/3am` before you merge. The agent looks for what could go wrong in your diff, writes a small test that causes it, and runs it. It only reports what it ran, and you keep the tests.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/drill-light.svg">
-  <img src="assets/drill-dark.svg" width="100%" alt="Running the drill on a fragile checkout: three failures would have paged you, one would not.">
-</picture>
+This is what it said about [a fragile checkout](benchmark/tasks/double-charge/fragile.mjs), run with Claude Sonnet:
+
+```text
+PAGED   checkout.mjs:6  double click charges the card twice
+PAGED   checkout.mjs:7  order update fails after the charge; the retry charges again
+PAGED   checkout.mjs:6  gateway charges but the reply is lost; the retry charges again
+PAGED   checkout.mjs:7  reply with no chargeId (e.g. a decline) still marks the order paid
+PAGED   checkout.mjs:6  gateway never answers; pay() is still waiting after 10 minutes
+
+5 of 5 would have woken you up.
+```
 
 <h3 id="benchmark">
 <picture>
